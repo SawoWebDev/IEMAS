@@ -135,7 +135,7 @@ public static class EscalationEmailComposer
             : $@"{E(name)}<br><a href=""mailto:{E(address)}"" style=""color:{Wood};text-decoration:none;font-size:13px;"">{E(address)}</a>";
 
         string Pill(string text, string background, string color) =>
-            $@"<span style=""display:inline-block;margin:0 6px 6px 0;padding:5px 12px;border-radius:999px;background:{background};color:{color};font-size:12px;font-weight:700;letter-spacing:.04em;"">{text}</span>";
+            $@"<td style=""padding:0 10px 0 0;""><table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0"" style=""border-collapse:separate;""><tr><td bgcolor=""{background}"" style=""background:{background};color:{color};font-size:12px;line-height:16px;font-weight:700;letter-spacing:.04em;padding:6px 14px;border-radius:999px;white-space:nowrap;"">{text}</td></tr></table></td>";
 
         string Tile(string label, string value, bool alert) => $@"<td width=""33%"" style=""padding:0 4px;"">
           <table role=""presentation"" width=""100%"" cellpadding=""0"" cellspacing=""0"" border=""0"" style=""border-collapse:separate;border:1px solid {(alert ? "#f3c5c7" : Line)};border-radius:10px;background:{(alert ? "#fdf1f1" : "#fcf9f6")};"">
@@ -214,7 +214,9 @@ public static class EscalationEmailComposer
       <tr><td style=""height:4px;background:{Accent};font-size:0;line-height:0;"">&nbsp;</td></tr>
 
       <tr><td style=""padding:26px 32px 4px;"">
-        {Pill($"&#9679; Escalation level {x.Level}", "#fdecec", Accent)}{Pill(E(InquiryLifecycle.Label(c.Stage)), "#fbefe2", Wood)}{(overdue ? Pill("Overdue", Accent, "#ffffff") : "")}
+        <table role=""presentation"" cellpadding=""0"" cellspacing=""0"" border=""0""><tr>
+          {Pill($"Escalation level {x.Level}", "#fdecec", Accent)}{Pill(E(InquiryLifecycle.Label(c.Stage)), "#fbefe2", Wood)}{(overdue ? Pill("Overdue", Accent, "#ffffff") : "")}
+        </tr></table>
       </td></tr>
 
       <tr><td style=""padding:14px 32px 6px;"">
