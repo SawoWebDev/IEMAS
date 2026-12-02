@@ -61,6 +61,8 @@ public static class SystemSettingKeys
     public const string EnrollmentDefaultDepartment = "enrollment.default_department";
     public const string EnrollmentDefaultProfile = "enrollment.default_classification_profile";
     public const string AgentAutoUpdate = "agents.auto_update";
+    public const string AttendanceCheckEnabled = "attendance.check_enabled";
+    public const string AttendanceLateAfterMinutes = "attendance.late_after_minutes";
     public const string PasswordMinLength = "security.password_min_length";
     public const string IgnoredSenders = "email.ignored_senders";
     public const string LegitimacyRules = "ai.legitimacy_rules";
@@ -268,6 +270,14 @@ public class SystemSettingsService
         new(SystemSettingKeys.EnrollmentDefaultProfile, "PC setup", "Classification profile for new mailboxes",
             "Name of an existing classification profile. Blank uses the profile most mailboxes already use.",
             SettingValueType.Text, "", 0, 200),
+        new(SystemSettingKeys.AttendanceCheckEnabled, "Attendance", "Tell the supervisor when a PC is not on",
+            "On: on each working day, if an agent's IEMAS Agent has not connected by the time below, their supervisor gets one pop-up "
+            + "(and the Dashboard shows it), so absences are noticed early. People logged as away are never flagged.",
+            SettingValueType.Boolean, "true"),
+        new(SystemSettingKeys.AttendanceLateAfterMinutes, "Attendance", "Not at the PC after",
+            "How long after the working day starts (the business hours on the default Reminder Policy, e.g. 07:00) an agent's PC "
+            + "counts as \"not on yet\". 60 with a 07:00 start means 08:00.",
+            SettingValueType.Integer, "60", 0, 600, Unit: "minutes"),
         new(SystemSettingKeys.AgentAutoUpdate, "PC setup", "Update the Agent on PCs automatically",
             "On: each PC downloads the newest Agent published on this server and restarts itself with it, within about 30 minutes. Off: PCs stay on the version they have. Turn it off to pause a roll-out.",
             SettingValueType.Boolean, "true"),

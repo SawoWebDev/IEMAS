@@ -4,6 +4,7 @@ import type { DashboardSummaryDto } from "../api/types";
 import StatCard from "../components/StatCard";
 import { InfoTip } from "../components/help/Tooltip";
 import QuickInstallers from "../components/QuickInstallers";
+import AttendancePanel from "../components/AttendancePanel";
 import { useAuthStore } from "../store/authStore";
 
 /// Requirements §87 — every metric named there, computed from real data via GET /api/v1/dashboard/summary.
@@ -12,6 +13,7 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const isAdmin = useAuthStore((s) => s.hasRole("SuperAdministrator", "Administrator"));
+  const canSeeAttendance = useAuthStore((s) => s.hasRole("SuperAdministrator", "Administrator", "SupervisorManager"));
 
   async function load() {
     setError(null);
@@ -38,6 +40,7 @@ export default function DashboardPage() {
       <h1>Dashboard</h1>
       <p style={{ color: "var(--color-text-muted)", fontSize: 13 }}>Today at a glance. Updates every 60 seconds.</p>
 
+      {canSeeAttendance && <AttendancePanel canEdit={isAdmin} />}
       {isAdmin && <QuickInstallers />}
 
       {error && <div className="form-error">{error}</div>}

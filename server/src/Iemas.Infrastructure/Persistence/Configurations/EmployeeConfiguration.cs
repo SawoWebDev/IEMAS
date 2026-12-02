@@ -41,3 +41,43 @@ public class DepartmentConfiguration : IEntityTypeConfiguration<Department>
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public class EmployeeAbsenceConfiguration : IEntityTypeConfiguration<EmployeeAbsence>
+{
+    public void Configure(EntityTypeBuilder<EmployeeAbsence> builder)
+    {
+        builder.ToTable("employee_absences");
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Reason).IsRequired().HasMaxLength(200);
+        builder.Property(a => a.CreatedByEmail).HasMaxLength(256);
+        builder.Property(a => a.CancelledByEmail).HasMaxLength(256);
+        builder.HasIndex(a => new { a.EmployeeId, a.StartDate, a.EndDate });
+        builder.HasIndex(a => a.EndDate);
+
+        builder.HasOne(a => a.Employee)
+            .WithMany()
+            .HasForeignKey(a => a.EmployeeId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(a => a.CoverEmployee)
+            .WithMany()
+            .HasForeignKey(a => a.CoverEmployeeId)
+            .OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+public class AttendanceAlertConfiguration : IEntityTypeConfiguration<AttendanceAlert>
+{
+    public void Configure(EntityTypeBuilder<AttendanceAlert> builder)
+    {
+        builder.ToTable("attendance_alerts");
+        builder.HasKey(a => a.Id);
+        // One alert per person per working day: two overlapping runs cannot both alert.
+        builder.HasIndex(a => new { a.EmployeeId, a.Date }).IsUnique();
+
+        builder.HasOne(a => a.Employee)
+            .WithMany()
+            .HasForeignKey(a => a.EmployeeId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}

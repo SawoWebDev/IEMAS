@@ -134,6 +134,21 @@ public class NotificationService
             return NotificationSendOutcome.Suppressed;
         }
 
+        // Someone logged as away is not flagged: the pop-up is kept in the history but not shown. A new inquiry
+        // (or a customer writing again) is passed to their supervisor instead, so the customer is not forgotten.
+        var away = await Attendance.AbsenceLookup.FindActiveAsync(_db, employeeId, DateTimeOffset.UtcNow, cancellationToken);
+        if (away is not null)
+        {
+            notification.Status = NotificationDeliveryStatus.Cancelled;
+            notification.FailureReason = $"Not shown: {variables["employee_name"]} is away ({Attendance.AbsenceLookup.Describe(away)}).";
+            if (!await SaveNewAsync(notification, cancellationToken)) return NotificationSendOutcome.Duplicate;
+            if (type is NotificationType.NewEmail or NotificationType.CustomerWroteAgain)
+            {
+                await TellSupervisorAboutAwayOwnerAsync(targetCase, employeeId, variables["employee_name"], away, cancellationToken);
+            }
+            return NotificationSendOutcome.Suppressed;
+        }
+
         if (!await SaveNewAsync(notification, cancellationToken))
         {
             return NotificationSendOutcome.Duplicate;
@@ -165,18 +180,44 @@ public class NotificationService
         Case targetCase, Guid supervisorEmployeeId, string? ownerName, int level, CancellationToken cancellationToken)
     {
         if (supervisorEmployeeId == targetCase.OwnerEmployeeId) return NotificationSendOutcome.NoRecipient;
-        if (_dispatcher is null) return NotificationSendOutcome.NoRecipient;
 
         var title = $"Escalated to you: {targetCase.CaseNumber}";
         var customer = string.IsNullOrWhiteSpace(targetCase.CustomerDisplayName) ? targetCase.CustomerEmailAddress : targetCase.CustomerDisplayName;
         var message = $"{(string.IsNullOrWhiteSpace(ownerName) ? "The case owner" : ownerName)} has not replied to \"{targetCase.Subject}\" from {customer} "
             + $"(escalation level {level}). Details are in the escalation email sent to you.";
 
+        return await SendViewOnlyNoticeAsync(supervisorEmployeeId, targetCase.Id, targetCase.CaseNumber, NotificationType.Escalation, title, message, cancellationToken);
+    }
+
+    /// <summary>An inquiry arrived for someone who is away with nobody covering: their supervisor gets a view-only pop-up.</summary>
+    private async Task TellSupervisorAboutAwayOwnerAsync(Case targetCase, Guid ownerId, string ownerName, Domain.Identity.EmployeeAbsence away, CancellationToken cancellationToken)
+    {
+        var supervisorId = await _db.Employees.AsNoTracking().Where(e => e.Id == ownerId)
+            .Select(e => e.SupervisorEmployeeId).FirstOrDefaultAsync(cancellationToken);
+        if (supervisorId is not Guid id) return;
+        var customer = string.IsNullOrWhiteSpace(targetCase.CustomerDisplayName) ? targetCase.CustomerEmailAddress : targetCase.CustomerDisplayName;
+        await SendViewOnlyNoticeAsync(id, targetCase.Id, targetCase.CaseNumber, NotificationType.NewEmail,
+            $"New inquiry for {ownerName} (away)",
+            $"{ownerName} is away ({Attendance.AbsenceLookup.Describe(away)}) and nobody is covering. New: \"{targetCase.Subject}\" from {customer}. "
+            + "Please handle it or reassign it in the CMS.",
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// A view-only pop-up for someone who does not own the Case (a supervisor or a colleague): recorded, then pushed
+    /// with no case id, so the Agent shows it without Open Case / Acknowledge buttons. <paramref name="caseId"/> only
+    /// links the record to a Case for the history; it can be null for notices about a person (e.g. "PC not on yet").
+    /// </summary>
+    public async Task<NotificationSendOutcome> SendViewOnlyNoticeAsync(
+        Guid employeeId, Guid? caseId, string? caseNumber, NotificationType type, string title, string message, CancellationToken cancellationToken)
+    {
+        if (_dispatcher is null) return NotificationSendOutcome.NoRecipient;
+
         var notification = new Notification
         {
-            CaseId = targetCase.Id,
-            EmployeeId = supervisorEmployeeId,
-            Type = NotificationType.Escalation,
+            CaseId = caseId,
+            EmployeeId = employeeId,
+            Type = type,
             Title = title,
             Message = message,
             Status = NotificationDeliveryStatus.Scheduled,
@@ -193,8 +234,8 @@ public class NotificationService
         await _db.SaveChangesAsync(cancellationToken);
 
         var delivered = await _dispatcher.NotifyEmployeeAsync(
-            supervisorEmployeeId,
-            new AgentPushCommand(AgentPushCommandType.ShowNotification, null, targetCase.CaseNumber, title, message),
+            employeeId,
+            new AgentPushCommand(AgentPushCommandType.ShowNotification, null, caseNumber, title, message),
             cancellationToken);
 
         notification.DeliveredAgentCount = delivered;

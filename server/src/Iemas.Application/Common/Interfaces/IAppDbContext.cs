@@ -24,6 +24,8 @@ public interface IAppDbContext
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<Employee> Employees { get; }
     DbSet<Department> Departments { get; }
+    DbSet<EmployeeAbsence> EmployeeAbsences { get; }
+    DbSet<AttendanceAlert> AttendanceAlerts { get; }
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<EmailAccount> EmailAccounts { get; }
     DbSet<EmailCredential> EmailCredentials { get; }

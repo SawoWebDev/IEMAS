@@ -173,7 +173,14 @@ public class InquirySupervisionService
 
             case SupervisionActionKind.Escalate:
             {
-                var result = await _escalation.EscalateForSupervisionAsync(c, action.Reason, now, cancellationToken,
+                // The supervisor should know the owner is away, not that they ignored it.
+                var reason = action.Reason;
+                if (c.OwnerEmployeeId is Guid ownerId
+                    && await Attendance.AbsenceLookup.FindActiveAsync(_db, ownerId, now, cancellationToken) is { } away)
+                {
+                    reason += $" Note: the inquiry owner is away ({Attendance.AbsenceLookup.Describe(away)}) and nobody is covering.";
+                }
+                var result = await _escalation.EscalateForSupervisionAsync(c, reason, now, cancellationToken,
                     earliestNextLevel: previous => calendar.AddBusinessDays(previous, settings.EscalationRepeatBusinessDays));
                 if (result.RetryLater) return null;
 

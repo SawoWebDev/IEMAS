@@ -1668,6 +1668,41 @@ namespace Iemas.Infrastructure.Persistence.Migrations
                     b.ToTable("escalation_policies", (string)null);
                 });
 
+            modelBuilder.Entity("Iemas.Domain.Identity.AttendanceAlert", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AlertedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("OpenInquiries")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("SupervisorNotified")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("attendance_alerts", (string)null);
+                });
+
             modelBuilder.Entity("Iemas.Domain.Identity.Department", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1745,6 +1780,57 @@ namespace Iemas.Infrastructure.Persistence.Migrations
                     b.HasIndex("SupervisorEmployeeId");
 
                     b.ToTable("employees", (string)null);
+                });
+
+            modelBuilder.Entity("Iemas.Domain.Identity.EmployeeAbsence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CancelledByEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid?>("CoverEmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CoverEmployeeId");
+
+                    b.HasIndex("EndDate");
+
+                    b.HasIndex("EmployeeId", "StartDate", "EndDate");
+
+                    b.ToTable("employee_absences", (string)null);
                 });
 
             modelBuilder.Entity("Iemas.Domain.Identity.RefreshToken", b =>
@@ -2527,6 +2613,17 @@ namespace Iemas.Infrastructure.Persistence.Migrations
                     b.Navigation("SpecificGroup");
                 });
 
+            modelBuilder.Entity("Iemas.Domain.Identity.AttendanceAlert", b =>
+                {
+                    b.HasOne("Iemas.Domain.Identity.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+                });
+
             modelBuilder.Entity("Iemas.Domain.Identity.Department", b =>
                 {
                     b.HasOne("Iemas.Domain.Identity.Employee", "ManagerEmployee")
@@ -2552,6 +2649,24 @@ namespace Iemas.Infrastructure.Persistence.Migrations
                     b.Navigation("Department");
 
                     b.Navigation("SupervisorEmployee");
+                });
+
+            modelBuilder.Entity("Iemas.Domain.Identity.EmployeeAbsence", b =>
+                {
+                    b.HasOne("Iemas.Domain.Identity.Employee", "CoverEmployee")
+                        .WithMany()
+                        .HasForeignKey("CoverEmployeeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Iemas.Domain.Identity.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CoverEmployee");
+
+                    b.Navigation("Employee");
                 });
 
             modelBuilder.Entity("Iemas.Domain.Identity.RefreshToken", b =>

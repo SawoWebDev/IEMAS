@@ -60,6 +60,7 @@ public class RecurringJobGuards
     private readonly IConfiguration _configuration;
     private readonly ILogger<RecurringJobGuards> _logger;
     private readonly JobExecutionTracker? _tracker;
+    private readonly Iemas.Application.Attendance.AttendanceService? _attendance;
 
     public RecurringJobGuards(
         ReminderExecutionService reminderExecutionService,
@@ -74,9 +75,11 @@ public class RecurringJobGuards
         IBackgroundJobClient jobs,
         IConfiguration configuration,
         ILogger<RecurringJobGuards> logger,
-        JobExecutionTracker? tracker = null)
+        JobExecutionTracker? tracker = null,
+        Iemas.Application.Attendance.AttendanceService? attendance = null)
     {
         _tracker = tracker;
+        _attendance = attendance;
         _reminderExecutionService = reminderExecutionService;
         _escalationService = escalationService;
         _emailIntakeService = emailIntakeService;
@@ -117,6 +120,20 @@ public class RecurringJobGuards
                 return;
             }
             foreach (var action in result!.Actions) _logger.LogInformation("Supervision: {Action}", action);
+
+            // Absences (inquiries move to the cover) and the daily "PC not on" check. Never blocks supervision.
+            if (_attendance is not null)
+            {
+                try
+                {
+                    foreach (var line in await _attendance.RunAsync(DateTimeOffset.UtcNow, cancellationToken))
+                        _logger.LogInformation("Attendance: {Action}", line);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Attendance check failed; it runs again next minute.");
+                }
+            }
         });
 
     /// <summary>

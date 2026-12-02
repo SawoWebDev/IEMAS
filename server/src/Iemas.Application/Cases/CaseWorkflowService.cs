@@ -581,6 +581,20 @@ public class CaseWorkflowService
             Detail = $"Created from email \"{message.Subject}\" from {message.FromAddress}.",
         });
 
+        // The mailbox owner is logged as away with someone covering: the new inquiry goes to the cover straight away.
+        if (newCase.OwnerEmployeeId is Guid ownerId
+            && await Attendance.AbsenceLookup.FindActiveAsync(_db, ownerId, DateTimeOffset.UtcNow, cancellationToken) is { CoverEmployeeId: Guid coverId } away
+            && await _db.Employees.AsNoTracking().AnyAsync(e => e.Id == coverId && e.IsActive, cancellationToken))
+        {
+            newCase.OwnerEmployeeId = coverId;
+            _db.CaseEvents.Add(new CaseEvent
+            {
+                Case = newCase,
+                EventType = CaseEventType.Reassigned,
+                Detail = $"Assigned to {away.CoverEmployee?.FullName ?? "the cover"} because the mailbox owner is away ({Attendance.AbsenceLookup.Describe(away)}).",
+            });
+        }
+
         // New Cases start directly in ActionRequired, not New — §40 lists New as a status but the
         // moment a Case is created from an Important email there is, by definition, unresolved
         // action required; a message that just arrived is never "still not needing attention."

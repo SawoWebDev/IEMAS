@@ -32,6 +32,8 @@ public class TestDbContext : DbContext, IAppDbContext
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<Department> Departments => Set<Department>();
+    public DbSet<EmployeeAbsence> EmployeeAbsences => Set<EmployeeAbsence>();
+    public DbSet<AttendanceAlert> AttendanceAlerts => Set<AttendanceAlert>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<EmailAccount> EmailAccounts => Set<EmailAccount>();
     public DbSet<EmailCredential> EmailCredentials => Set<EmailCredential>();

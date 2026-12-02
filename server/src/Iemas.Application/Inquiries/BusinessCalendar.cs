@@ -54,6 +54,9 @@ public sealed class BusinessCalendar
     /// </summary>
     public TimeSpan BusinessDayLength => _end - _start;
 
+    /// <summary>The business time zone: dates such as "today" and absence days are counted in it.</summary>
+    public TimeZoneInfo Zone => _zone;
+
     /// <summary>
     /// Test mode only: round the clock, every day, and 180 times faster (1 hour of configured time = 20 seconds,
     /// 1 business day = 8 minutes). Lets a person see reminders and escalation within about 6 minutes.
