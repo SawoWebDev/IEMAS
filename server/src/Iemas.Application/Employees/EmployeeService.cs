@@ -88,10 +88,10 @@ public class EmployeeService
             return Result<EmployeeDto>.Failure("Department not found.");
         }
 
-        if (request.SupervisorEmployeeId is not null
-            && !await _db.Employees.AnyAsync(e => e.Id == request.SupervisorEmployeeId, cancellationToken))
+        if (request.SupervisorEmployeeId is not null)
         {
-            return Result<EmployeeDto>.Failure("Supervisor employee not found.");
+            var supervisorError = await ValidateSupervisorChoiceAsync(request.SupervisorEmployeeId.Value, cancellationToken);
+            if (supervisorError is not null) return Result<EmployeeDto>.Failure(supervisorError);
         }
 
         var employee = new Employee
@@ -159,14 +159,31 @@ public class EmployeeService
                 return Result<EmployeeDto>.Failure("An employee cannot be their own supervisor.");
             }
 
-            if (!await _db.Employees.AnyAsync(e => e.Id == request.SupervisorEmployeeId, cancellationToken))
+            // Only checked when the choice changes, so an older assignment that predates the rule still saves.
+            if (request.SupervisorEmployeeId != employee.SupervisorEmployeeId)
             {
-                return Result<EmployeeDto>.Failure("Supervisor employee not found.");
+                var supervisorError = await ValidateSupervisorChoiceAsync(request.SupervisorEmployeeId.Value, cancellationToken);
+                if (supervisorError is not null) return Result<EmployeeDto>.Failure(supervisorError);
             }
 
             if (await WouldCreateSupervisorCycleAsync(id, request.SupervisorEmployeeId.Value, cancellationToken))
             {
                 return Result<EmployeeDto>.Failure("This assignment would create a circular supervisor chain, which would break escalation resolution.");
+            }
+        }
+
+        // A Supervisor cannot go back to Agent while people still have them as their supervisor: their escalations
+        // would then go to someone who no longer receives them.
+        if (employee.IsManagement && !request.IsManagement)
+        {
+            var reports = await _db.Employees.AsNoTracking()
+                .Where(e => e.SupervisorEmployeeId == id && e.Id != id)
+                .OrderBy(e => e.FullName).Select(e => e.FullName).Take(4).ToListAsync(cancellationToken);
+            if (reports.Count > 0)
+            {
+                return Result<EmployeeDto>.Failure(
+                    $"{employee.FullName} is the supervisor of {string.Join(", ", reports.Take(3))}{(reports.Count > 3 ? " and others" : "")}. "
+                    + "Choose another Supervisor for them first, then change this role to Agent.");
             }
         }
 
@@ -182,6 +199,16 @@ public class EmployeeService
         await _auditService.LogAsync("EMPLOYEE_UPDATED", "Employee", employee.Id.ToString(), employee.Email, cancellationToken);
 
         return Result<EmployeeDto>.Success(await GetByIdAsync(employee.Id, cancellationToken) ?? throw new InvalidOperationException());
+    }
+
+    /// <summary>The person chosen as someone's supervisor must exist and have the Supervisor role.</summary>
+    private async Task<string?> ValidateSupervisorChoiceAsync(Guid supervisorId, CancellationToken cancellationToken)
+    {
+        var supervisor = await _db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == supervisorId, cancellationToken);
+        if (supervisor is null) return "Supervisor employee not found.";
+        if (!supervisor.IsManagement)
+            return $"{supervisor.FullName} is not a Supervisor. Change their Role to Supervisor on the Users page first, then choose them.";
+        return null;
     }
 
     /// <summary>

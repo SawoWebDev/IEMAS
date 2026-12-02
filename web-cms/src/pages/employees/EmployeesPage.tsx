@@ -172,6 +172,54 @@ export default function EmployeesPage() {
     }
   }
 
+  /** Everyone who can be chosen as a supervisor: active users with the Supervisor role. */
+  const supervisorChoices = employees.filter((e) => e.isManagement && e.isActive);
+
+  async function changeRole(emp: EmployeeDto, toSupervisor: boolean) {
+    if (emp.isManagement === toSupervisor) return;
+    const detail = toSupervisor
+      ? `${emp.fullName} becomes a Supervisor: they only receive escalations, and can then be chosen as a supervisor for other users.`
+      : `${emp.fullName} becomes an Agent: they handle customer email, so they need a mailbox and the Agent on their PC.`;
+    if (!window.confirm(`${detail}\n\nContinue?`)) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await apiClient.put(`/employees/${emp.id}`, {
+        fullName: emp.fullName,
+        email: emp.email,
+        isActive: emp.isActive,
+        departmentId: emp.departmentId,
+        supervisorEmployeeId: emp.supervisorEmployeeId,
+        isManagement: toSupervisor,
+      });
+      setNotice(`${emp.fullName} is now ${toSupervisor ? "a Supervisor. They can be chosen as a supervisor, and their installer is on the Dashboard." : "an Agent."}`);
+      await load();
+    } catch (err: any) {
+      setError(err.response?.data?.message ?? "Failed to change the role.");
+    }
+  }
+
+  function roleCell(emp: EmployeeDto) {
+    const pill = (active: boolean, supervisor: boolean): React.CSSProperties => ({
+      padding: "3px 10px",
+      fontSize: 12,
+      cursor: active ? "default" : "pointer",
+      border: "1px solid var(--color-border)",
+      background: active ? (supervisor ? "#7c3aed" : "var(--color-accent, #2563eb)") : "var(--color-surface)",
+      color: active ? "#fff" : "inherit",
+      fontWeight: active ? 700 : 400,
+      borderRadius: supervisor ? "0 6px 6px 0" : "6px 0 0 6px",
+    });
+    return (
+      <div style={{ display: "inline-flex", whiteSpace: "nowrap" }} role="group" aria-label={`Role of ${emp.fullName}`}>
+        <button type="button" style={pill(!emp.isManagement, false)} aria-pressed={!emp.isManagement} onClick={() => changeRole(emp, false)}
+                data-tip="Agent: handles customer email, mailbox read, PC gets pop-ups.">Agent</button>
+        <button type="button" style={pill(emp.isManagement, true)} aria-pressed={emp.isManagement} onClick={() => changeRole(emp, true)}
+                data-tip="Supervisor: only receives escalations (email, plus a pop-up if the Agent is installed on their PC).">Supervisor</button>
+      </div>
+    );
+  }
+
   function mailboxCell(emp: EmployeeDto) {
     if (emp.isManagement) return <span style={{ color: "var(--color-text-muted)" }}>Not watched</span>;
     const own = mailboxes.filter((m) => m.ownerEmployeeId === emp.id);
@@ -237,10 +285,10 @@ export default function EmployeesPage() {
           </select>
         </div>
         <div>
-          <label><TipLabel tip="Their direct supervisor. Usually the first person told when one of their Cases is escalated.">Supervisor</TipLabel></label><br />
+          <label><TipLabel tip="Their direct supervisor. Usually the first person told when one of their Cases is escalated. Only users with the Supervisor role are listed: to use someone else, switch their Role to Supervisor in the table below first.">Supervisor</TipLabel></label><br />
           <select value={supervisorEmployeeId} onChange={(e) => setSupervisorEmployeeId(e.target.value)}>
-            <option value="">—</option>
-            {employees.map((e) => (
+            <option value="">{supervisorChoices.length === 0 ? "— no Supervisors yet —" : "—"}</option>
+            {supervisorChoices.map((e) => (
               <option key={e.id} value={e.id}>{e.fullName}</option>
             ))}
           </select>
@@ -255,6 +303,7 @@ export default function EmployeesPage() {
             <th style={thStyle}>Email</th>
             <th style={thStyle}>Department</th>
             <th style={thStyle}>Supervisor<InfoTip text="Their direct supervisor, with the department manager IEMAS uses for escalations below it. Inactive employees get no new Cases or pop-ups, but their history is kept." /></th>
+            <th style={thStyle}>Role<InfoTip text="Agent: handles customer email, mailbox read, PC gets pop-ups. Supervisor: only receives escalations. Switch it right here with one click." /></th>
             <th style={thStyle}>Mailbox<InfoTip text="Whether IEMAS watches this person's mailbox, and whether the last connection test worked. Manage mailboxes on the Mailboxes tab." /></th>
             <th style={thStyle}>PC<InfoTip text="Their Windows Agent: connected now, offline, or not installed yet. Manage PCs on the PCs tab." /></th>
             <th style={thStyle}></th>
@@ -263,7 +312,7 @@ export default function EmployeesPage() {
         <tbody>
           {employees.map((emp) => editingId === emp.id ? (
             <tr key={emp.id} style={{ background: "var(--color-surface)" }}>
-              <td style={tdStyle} colSpan={7}>
+              <td style={tdStyle} colSpan={8}>
                 <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "end" }}>
                   <div>
                     <label><TipLabel tip="The person's name as it should appear in pop-ups and reports.">Full name</TipLabel></label><br />
@@ -287,9 +336,11 @@ export default function EmployeesPage() {
                     <select value={editForm.supervisorEmployeeId} onChange={(e) => setEditForm({ ...editForm, supervisorEmployeeId: e.target.value })}>
                       <option value="">—</option>
                       {employees
-                        .filter((o) => o.id !== emp.id && (o.isActive || o.id === editForm.supervisorEmployeeId))
+                        .filter((o) => o.id !== emp.id && ((o.isManagement && o.isActive) || o.id === editForm.supervisorEmployeeId))
                         .map((o) => (
-                          <option key={o.id} value={o.id}>{o.fullName}{o.isActive ? "" : " (inactive)"}</option>
+                          <option key={o.id} value={o.id}>
+                            {o.fullName}{o.isActive ? "" : " (inactive)"}{o.isManagement ? "" : " (not a Supervisor: switch their Role first)"}
+                          </option>
                         ))}
                     </select>
                   </div>
@@ -324,7 +375,10 @@ export default function EmployeesPage() {
               <td style={tdStyle}>{emp.fullName}{emp.isManagement && <span style={{ marginLeft: 6, fontSize: 11, color: "var(--color-text-muted)", fontWeight: 700 }}>SUPERVISOR</span>}{!emp.isActive && <span style={{ marginLeft: 6, fontSize: 11, color: "var(--color-danger)", fontWeight: 700 }}>INACTIVE</span>}</td>
               <td style={tdStyle}>{emp.email}</td>
               <td style={tdStyle}>{emp.departmentName ?? "—"}</td>
-              <td style={tdStyle}>{emp.supervisorEmployeeName ?? "—"}{emp.managerEmployeeName && <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>Manager: {emp.managerEmployeeName}</div>}</td>
+              <td style={tdStyle}>{emp.supervisorEmployeeName ?? "—"}{emp.supervisorEmployeeId && employees.find((o) => o.id === emp.supervisorEmployeeId)?.isManagement === false && (
+                <div style={{ fontSize: 12, color: "var(--color-danger)" }}>Not a Supervisor role yet: switch their Role below</div>
+              )}{emp.managerEmployeeName && <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>Manager: {emp.managerEmployeeName}</div>}</td>
+              <td style={tdStyle}>{roleCell(emp)}</td>
               <td style={tdStyle}>{mailboxCell(emp)}</td>
               <td style={tdStyle}>{pcCell(emp)}</td>
               <td style={{ ...tdStyle, minWidth: 210 }}>

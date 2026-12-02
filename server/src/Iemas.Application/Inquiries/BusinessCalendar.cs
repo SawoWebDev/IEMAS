@@ -55,11 +55,11 @@ public sealed class BusinessCalendar
     public TimeSpan BusinessDayLength => _end - _start;
 
     /// <summary>
-    /// Test mode only: round the clock, every day, and 60 times faster (1 hour of configured time = 1 minute,
-    /// 1 business day = 24 minutes). Lets a person see reminders and escalation within minutes.
+    /// Test mode only: round the clock, every day, and 180 times faster (1 hour of configured time = 20 seconds,
+    /// 1 business day = 8 minutes). Lets a person see reminders and escalation within about 6 minutes.
     /// </summary>
     public static BusinessCalendar FastTestClock() =>
-        new(TimeZoneInfo.Utc, TimeSpan.Zero, TimeSpan.FromHours(24), false, Array.Empty<DateOnly>(), 1.0 / 60);
+        new(TimeZoneInfo.Utc, TimeSpan.Zero, TimeSpan.FromHours(24), false, Array.Empty<DateOnly>(), 1.0 / 180);
 
     /// <summary>
     /// Practice inquiries (the employee's first-run training email): round the clock and 180 times faster

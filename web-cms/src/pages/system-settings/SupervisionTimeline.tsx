@@ -19,7 +19,7 @@ interface Props {
   values: SupervisionValues;
   /** Length of one business day in hours (24 when working hours are not restricted). */
   businessDayHours: number;
-  /** Test mode: every hour is a minute and every day is 24 minutes. */
+  /** Test mode: every hour is 20 seconds and every day is 8 minutes. */
   testMode: boolean;
 }
 
@@ -27,9 +27,14 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const round1 = (n: number) => Number(n.toFixed(1));
 
 export default function SupervisionTimeline({ values: v, businessDayHours, testMode }: Props) {
-  const hours = (h: number) => (testMode ? plural(h, "minute") : plural(h, "business hour"));
+  // Test mode: 1 hour = 20 seconds, so show seconds below a minute and minutes (to one decimal) above it.
+  const testTime = (hoursValue: number) => {
+    const seconds = Math.round(hoursValue * 20);
+    return seconds < 60 ? plural(seconds, "second") : `${round1(seconds / 60)} minutes`;
+  };
+  const hours = (h: number) => (testMode ? testTime(h) : plural(h, "business hour"));
   const days = (d: number, kind: "business" | "calendar") =>
-    testMode ? plural(d * 24, "minute") : plural(d, `${kind} day`);
+    testMode ? testTime(d * 24) : plural(d, `${kind} day`);
 
   // Time from the email arriving, in business hours, for each step on the agent's ladder.
   const after = (h: number) => {

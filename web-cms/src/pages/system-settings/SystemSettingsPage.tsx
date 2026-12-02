@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { apiClient } from "../../api/client";
 import type { ReminderPolicyDto, SystemSettingDto } from "../../api/types";
 import IgnoredSendersEditor from "./IgnoredSendersEditor";
+import TimingModeSwitch from "../../components/TimingModeSwitch";
 import SupervisionTimeline, { type SupervisionValues } from "./SupervisionTimeline";
 import { CONFIGURATION_GROUPS, HIDDEN_GROUPS } from "../system-configuration/groups";
 
@@ -284,12 +285,14 @@ export default function SystemSettingsPage() {
         <a href="/system-configuration">Email Rules</a> page.
       </p>
 
+      <TimingModeSwitch />
+
       {error && <div className="form-error">{error}</div>}
       {notice && <div style={noticeStyle}>{notice}</div>}
 
       {testMode && (
         <div role="alert" style={testBannerStyle}>
-          <strong>TEST MODE is on.</strong> Every supervision time below runs 60 times faster: 1 hour counts as 1 minute and 1 day as 24 minutes,
+          <strong>TEST MODE is on.</strong> Every supervision time below runs 180 times faster: 1 hour counts as 20 seconds and 1 day as 8 minutes,
           and business hours, weekends and holidays are ignored. Real customers would be reminded and escalated within minutes.
           Turn it off before real use.
         </div>

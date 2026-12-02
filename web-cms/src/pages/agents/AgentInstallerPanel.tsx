@@ -83,6 +83,13 @@ export default function AgentInstallerPanel({ employees, onChanged }: { employee
     [mailboxes, employees],
   );
 
+  // Supervisors have no mailbox; their installer shows escalation pop-ups on their PC and nothing else.
+  const supervisorOptions = useMemo(
+    () => employees.filter((e) => e.isManagement && e.isActive).sort((a, b) => a.fullName.localeCompare(b.fullName)),
+    [employees],
+  );
+  const isSupervisorChoice = supervisorOptions.some((s) => s.email.toLowerCase() === forEmail.toLowerCase());
+
   function choose(email: string) {
     setForEmail(email);
   }
@@ -109,7 +116,9 @@ export default function AgentInstallerPanel({ employees, onChanged }: { employee
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       setMessage(
-        forEmail
+        isSupervisorChoice
+          ? `Supervisor installer for ${forEmail} downloaded. Run it on the supervisor's PC: it installs the Agent and connects by itself, with no email or password to type. The supervisor then sees a red pop-up there each time an inquiry is escalated to them (the escalation email is still sent).`
+          : forEmail
           ? `Installer for ${forEmail} downloaded. Send it to that person (or run it on their PC): it installs everything and connects by itself.`
           : kind === "exe"
             ? "Company installer downloaded. Share this one file with the employees: they double-click it, then type their own email address and password once. It replaces any earlier IEMAS Agent on the PC. New employees and mailboxes are created automatically."
@@ -191,9 +200,18 @@ export default function AgentInstallerPanel({ employees, onChanged }: { employee
             <span>Who is it for?<InfoTip text="For everyone: one zip for all PCs. Each person types their own email and password once; IEMAS adds them as an employee with their mailbox if they are new. For one person: the PC connects with no typing at all (the mailbox must already exist)." /></span>
             <select value={forEmail} onChange={(e) => choose(e.target.value)} id="installer-for">
               <option value={COMPANY}>Everyone - they only type their email and password (recommended)</option>
-              {mailboxOptions.map((m) => (
-                <option key={m.id} value={m.emailAddress}>{ownerName(m.ownerEmployeeId)} — {m.emailAddress}</option>
-              ))}
+              <optgroup label="Agents (one person's mailbox)">
+                {mailboxOptions.map((m) => (
+                  <option key={m.id} value={m.emailAddress}>{ownerName(m.ownerEmployeeId)} — {m.emailAddress}</option>
+                ))}
+              </optgroup>
+              {supervisorOptions.length > 0 && (
+                <optgroup label="Supervisors (escalation pop-ups only, no mailbox)">
+                  {supervisorOptions.map((s) => (
+                    <option key={s.id} value={s.email}>{s.fullName} — {s.email} (Supervisor)</option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </label>
           <label style={labelStyle}>

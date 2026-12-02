@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiClient } from "../../api/client";
 import type { AgentDto, EmailAccountDto, EmployeeDto, TestConnectionResult } from "../../api/types";
 import AgentInstallerPanel from "../agents/AgentInstallerPanel";
+import { downloadInstaller, installerErrorText } from "../../components/QuickInstallers";
 
 interface PracticeStep { key: string; label: string; realLife: string; state: "done" | "current" | "pending"; at: string | null }
 interface PracticeProgress { found: boolean; replied: boolean; supervisorName: string | null; summary: string; steps: PracticeStep[] }
@@ -43,6 +44,41 @@ function SupervisorSteps({ employee, onChanged }: { employee: EmployeeDto; onCha
   const [result, setResult] = useState<TestEscalationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [agents, setAgents] = useState<AgentDto[]>([]);
+  const [downloading, setDownloading] = useState(false);
+  const [pcError, setPcError] = useState<string | null>(null);
+  const [pcNotice, setPcNotice] = useState<string | null>(null);
+
+  const loadPc = useCallback(async () => {
+    try {
+      const res = await apiClient.get<AgentDto[]>("/agents");
+      setAgents(res.data.filter((a) => a.employeeId === employee.id && a.registrationStatus === 1));
+    } catch { /* the step simply stays on "not installed" */ }
+  }, [employee.id]);
+
+  // Notice the PC by itself once the installer has been run.
+  useEffect(() => {
+    loadPc();
+    const timer = window.setInterval(loadPc, 5000);
+    return () => window.clearInterval(timer);
+  }, [loadPc]);
+
+  const pcInstalled = agents.length > 0;
+  const pcOnline = agents.some((a) => a.connectionStatus === 1);
+
+  async function downloadForPc() {
+    setDownloading(true);
+    setPcError(null);
+    setPcNotice(null);
+    try {
+      await downloadInstaller(employee.email);
+      setPcNotice("Downloaded. Run it on their PC; this page notices when it connects.");
+    } catch (err: any) {
+      setPcError(await installerErrorText(err));
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   async function send() {
     setBusy(true);
@@ -62,8 +98,8 @@ function SupervisorSteps({ employee, onChanged }: { employee: EmployeeDto; onCha
   return (
     <div>
       <p style={muted}>
-        A supervisor does not handle customer email, so their mailbox is not read. They only receive escalations and notifications.
-        Check that a real escalation email reaches them.
+        A supervisor does not handle customer email, so their mailbox is not read. They only receive escalations: by email, and as a pop-up
+        on their PC if the Agent is installed there. Check that the email reaches them, then put the Agent on their PC.
       </p>
       <Step n={1} title={`Send a test escalation email to ${employee.email}`} done={!!result?.sent}>
         <button className="btn-primary" onClick={send} disabled={busy}>{busy ? "Sending..." : result?.sent ? "Send again" : "Send test email"}</button>
@@ -79,7 +115,26 @@ function SupervisorSteps({ employee, onChanged }: { employee: EmployeeDto; onCha
               <button disabled={!result?.sent || busy} onClick={send}>Not yet, send again</button>
             </div>}
       </Step>
-      <Step n={3} title="Make them the one who gets escalations" done={false} optional>
+      <Step n={3} title="Pop-up on their PC (recommended)" done={pcInstalled}>
+        <p style={{ ...muted, margin: "0 0 8px" }}>
+          With the Agent on their PC, a red pop-up appears there each time an inquiry is escalated to them, as well as the email. They type nothing:
+          run the installer on their PC and it connects by itself.
+        </p>
+        {pcInstalled ? (
+          <span style={{ color: pcOnline ? "var(--color-success)" : "var(--color-text-muted)" }}>
+            ✓ Installed{pcOnline ? " and online." : ", but the PC is offline right now."}
+          </span>
+        ) : (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <button className="btn-primary" onClick={downloadForPc} disabled={downloading}>{downloading ? "Preparing..." : "Download installer for their PC"}</button>
+            <button onClick={loadPc} disabled={downloading}>Check again</button>
+            <span style={muted}>Open this page on their PC to download it there, then double-click the file.</span>
+          </div>
+        )}
+        {pcError && <div className="form-error" style={{ marginTop: 8 }}>{pcError}</div>}
+        {pcNotice && <div style={{ marginTop: 8, color: "var(--color-success)" }}>{pcNotice}</div>}
+      </Step>
+      <Step n={4} title="Make them the one who gets escalations" done={false} optional>
         <p style={{ ...muted, margin: 0 }}>
           Open an agent's <b>Edit</b> and pick {employee.fullName} as their <b>Supervisor</b>, or add them as a recipient under
           Escalation Policies. A supervisor with nobody reporting to them is only notified when a policy names them.
@@ -209,11 +264,14 @@ function AgentSteps({ employee, employees, onChanged }: { employee: EmployeeDto;
       <Step n={1} title="Who gets their escalations" done={supervisorSet}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <select value={supervisorId} onChange={(e) => setSupervisorId(e.target.value)}>
-            <option value="">Pick a supervisor</option>
-            {employees.filter((o) => o.id !== employee.id && o.isActive).map((o) => (
-              <option key={o.id} value={o.id}>{o.fullName}{o.isManagement ? " (supervisor)" : ""}</option>
+            <option value="">{employees.some((o) => o.id !== employee.id && o.isActive && o.isManagement) ? "Pick a supervisor" : "No Supervisors yet"}</option>
+            {employees.filter((o) => o.id !== employee.id && o.isActive && o.isManagement).map((o) => (
+              <option key={o.id} value={o.id}>{o.fullName}</option>
             ))}
           </select>
+          {!employees.some((o) => o.id !== employee.id && o.isActive && o.isManagement) && (
+            <span style={{ color: "var(--color-text-muted)", fontSize: 12 }}>Only users with the Supervisor role can be chosen. Switch someone's Role to Supervisor in the Users table first.</span>
+          )}
           <button onClick={saveSupervisor} disabled={busy === "supervisor" || supervisorId === (employee.supervisorEmployeeId ?? "")}>Save</button>
           {supervisorSet && <span style={{ color: "var(--color-success)" }}>Escalations go to {supervisorName}.</span>}
         </div>

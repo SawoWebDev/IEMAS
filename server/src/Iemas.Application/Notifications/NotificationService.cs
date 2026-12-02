@@ -154,6 +154,56 @@ public class NotificationService
     }
 
     /// <summary>
+    /// Tells a supervisor (the person an escalation email goes to) with a view-only pop-up on their PC: the Case
+    /// has been escalated to them. The push carries no case id, so the Agent shows the alert without Open Case /
+    /// Acknowledge buttons (a supervisor does not own the Case and cannot act on it from the Agent). The email
+    /// stays the primary channel: a supervisor whose PC is off, or who has no Agent, is simply not shown a pop-up.
+    /// </summary>
+    public async Task<NotificationSendOutcome> SendEscalationAlertToSupervisorAsync(
+        Case targetCase, Guid supervisorEmployeeId, string? ownerName, int level, CancellationToken cancellationToken)
+    {
+        if (supervisorEmployeeId == targetCase.OwnerEmployeeId) return NotificationSendOutcome.NoRecipient;
+        if (_dispatcher is null) return NotificationSendOutcome.NoRecipient;
+
+        var title = $"Escalated to you: {targetCase.CaseNumber}";
+        var customer = string.IsNullOrWhiteSpace(targetCase.CustomerDisplayName) ? targetCase.CustomerEmailAddress : targetCase.CustomerDisplayName;
+        var message = $"{(string.IsNullOrWhiteSpace(ownerName) ? "The case owner" : ownerName)} has not replied to \"{targetCase.Subject}\" from {customer} "
+            + $"(escalation level {level}). Details are in the escalation email sent to you.";
+
+        var notification = new Notification
+        {
+            CaseId = targetCase.Id,
+            EmployeeId = supervisorEmployeeId,
+            Type = NotificationType.Escalation,
+            Title = title,
+            Message = message,
+            Status = NotificationDeliveryStatus.Scheduled,
+        };
+        _db.Notifications.Add(notification);
+
+        if (await _db.IsPausedAsync(PauseControl.AgentNotifications, cancellationToken))
+        {
+            notification.Status = NotificationDeliveryStatus.Cancelled;
+            notification.FailureReason = "Suppressed: Agent Notifications are paused (Emergency Pause).";
+            await _db.SaveChangesAsync(cancellationToken);
+            return NotificationSendOutcome.Suppressed;
+        }
+        await _db.SaveChangesAsync(cancellationToken);
+
+        var delivered = await _dispatcher.NotifyEmployeeAsync(
+            supervisorEmployeeId,
+            new AgentPushCommand(AgentPushCommandType.ShowNotification, null, targetCase.CaseNumber, title, message),
+            cancellationToken);
+
+        notification.DeliveredAgentCount = delivered;
+        notification.Status = delivered > 0 ? NotificationDeliveryStatus.Sent : NotificationDeliveryStatus.Queued;
+        notification.SentAt = delivered > 0 ? DateTimeOffset.UtcNow : null;
+        notification.UpdatedAt = DateTimeOffset.UtcNow;
+        await _db.SaveChangesAsync(cancellationToken);
+        return delivered > 0 ? NotificationSendOutcome.Sent : NotificationSendOutcome.Queued;
+    }
+
+    /// <summary>
     /// Commits a new notification. When the unique (case, email, type) index refuses it because a concurrent
     /// run created the same notification first, the loser is dropped and false is returned.
     /// </summary>
@@ -210,7 +260,8 @@ public class NotificationService
             };
             var delivered = await _dispatcher.NotifyEmployeeAsync(
                 employeeId,
-                new AgentPushCommand(pushType, notification.CaseId, notification.Case!.CaseNumber, notification.Title, notification.Message),
+                // A supervisor alert (the recipient is not the Case's owner) stays view-only: no case id, no buttons.
+                new AgentPushCommand(pushType, notification.Case!.OwnerEmployeeId == employeeId ? notification.CaseId : null, notification.Case!.CaseNumber, notification.Title, notification.Message),
                 cancellationToken);
             if (delivered == 0) break; // the Agent went away again; the rest stay queued for next time
 

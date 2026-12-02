@@ -21,7 +21,7 @@ public class EmployeeServiceTests
         var service = new EmployeeService(db, audit);
 
         var a = new Employee { FullName = "A", Email = "a@sawo.com" };
-        var b = new Employee { FullName = "B", Email = "b@sawo.com", SupervisorEmployeeId = null };
+        var b = new Employee { FullName = "B", Email = "b@sawo.com", SupervisorEmployeeId = null, IsManagement = true };
         db.Employees.AddRange(a, b);
         await db.SaveChangesAsync();
 
@@ -61,7 +61,7 @@ public class EmployeeServiceTests
 
         // Chain: c -> b -> a (a has no supervisor)
         var a = new Employee { FullName = "A", Email = "a@sawo.com" };
-        var b = new Employee { FullName = "B", Email = "b@sawo.com" };
+        var b = new Employee { FullName = "B", Email = "b@sawo.com", IsManagement = true };
         var c = new Employee { FullName = "C", Email = "c@sawo.com" };
         db.Employees.AddRange(a, b, c);
         await db.SaveChangesAsync();

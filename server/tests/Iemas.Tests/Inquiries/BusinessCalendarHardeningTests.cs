@@ -207,12 +207,12 @@ public class BusinessCalendarHardeningTests
         Assert.Equal(At(10, 9), Utc.AddCalendarDays(At(7, 9), 3)); // Saturday 09:00 + 3 days
 
     [Fact]
-    public void FastTestClock_CompressesAnHourIntoAMinuteAndIgnoresWeekends()
+    public void FastTestClock_CompressesAnHourInto20SecondsAndIgnoresWeekends()
     {
         var fast = BusinessCalendar.FastTestClock();
-        Assert.Equal(At(7, 10, 2), fast.AddBusinessHours(At(7, 10), 2));                // Saturday works
-        Assert.Equal(At(7, 10, 24), fast.AddBusinessDays(At(7, 10), 1));                // 1 business day = 24 minutes
-        Assert.Equal(At(7, 10, 24), fast.AddCalendarDays(At(7, 10), 1));                // 1 calendar day = 24 minutes
+        Assert.Equal(At(7, 10).AddSeconds(40), fast.AddBusinessHours(At(7, 10), 2));    // 2 hours = 40 seconds; Saturday works
+        Assert.Equal(At(7, 10, 8), fast.AddBusinessDays(At(7, 10), 1));                 // 1 business day = 8 minutes
+        Assert.Equal(At(7, 10, 8), fast.AddCalendarDays(At(7, 10), 1));                 // 1 calendar day = 8 minutes
     }
 
     // ------------------------------------------------------------ holiday setting

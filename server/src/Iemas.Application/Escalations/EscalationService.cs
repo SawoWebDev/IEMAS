@@ -223,10 +223,44 @@ public class EscalationService
         if (_notificationService is not null)
         {
             await _notificationService.SendForCaseAsync(NotificationType.Escalation, targetCase, AgentPushCommandType.ShowNotification, null, cancellationToken);
+
+            // The people the escalation email went to also get a view-only pop-up on their PC, when they have the
+            // Agent installed (a supervisor installer). A practice inquiry only ever reaches the employee.
+            if (!practice && delivery.Sent)
+            {
+                await AlertSupervisorsAsync(targetCase, owner?.FullName, level.Level, recipients, cancellationToken);
+            }
         }
 
         return new SupervisionEscalationResult(EscalationOutcome.Executed,
             $"Level {level.Level} → {display}" + (delivery.Sent ? "" : $" (email not sent: {delivery.Error})"));
+    }
+
+    /// <summary>
+    /// Pops the escalation up on each recipient's PC. Never throws and never blocks the escalation: the email is the
+    /// record of delivery, the pop-up is an extra.
+    /// </summary>
+    private async Task AlertSupervisorsAsync(Case targetCase, string? ownerName, int level, IReadOnlyList<(string Name, string Email)> recipients, CancellationToken cancellationToken)
+    {
+        foreach (var recipient in recipients)
+        {
+            try
+            {
+                var email = recipient.Email.Trim().ToLowerInvariant();
+                var employeeId = await _db.Employees.AsNoTracking()
+                    .Where(e => e.Email.ToLower() == email && e.IsActive)
+                    .Select(e => (Guid?)e.Id)
+                    .FirstOrDefaultAsync(cancellationToken);
+                if (employeeId is Guid id)
+                {
+                    await _notificationService!.SendEscalationAlertToSupervisorAsync(targetCase, id, ownerName, level, cancellationToken);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The escalation itself already succeeded; a failed extra pop-up must not undo or retry it.
+            }
+        }
     }
 
     /// <summary>Retries after the first failed send, at most this many per escalation.</summary>

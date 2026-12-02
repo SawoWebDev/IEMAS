@@ -266,13 +266,13 @@ export default function ReminderPoliciesPage() {
             <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </div>
           <div>
-            <label><TipLabel tip="Hours to wait after a Case arrives before the first reminder. Example: 4 means the agent gets 4 hours to reply first.">Initial delay (hours)</TipLabel></label><br />
-            <input type="number" min={0} step={0.5} value={form.initialDelayHours}
+            <label><TipLabel tip="Hours to wait after a Case arrives before the first reminder. Example: 4 means the agent gets 4 hours to reply first.">Initial delay (hours; 0.05 = 3 min)</TipLabel></label><br />
+            <input type="number" min={0} step="any" value={form.initialDelayHours}
               onChange={(e) => setForm({ ...form, initialDelayHours: Number(e.target.value) })} style={{ width: 80 }} />
           </div>
           <div>
-            <label><TipLabel tip="Hours between reminders while there is still no reply.">Reminder interval (hours)</TipLabel></label><br />
-            <input type="number" min={0.1} step={0.5} value={form.reminderIntervalHours}
+            <label><TipLabel tip="Hours between reminders while there is still no reply.">Reminder interval (hours; 0.05 = 3 min)</TipLabel></label><br />
+            <input type="number" min={0.01} step="any" value={form.reminderIntervalHours}
               onChange={(e) => setForm({ ...form, reminderIntervalHours: Number(e.target.value) })} style={{ width: 80 }} />
           </div>
           <div>
@@ -281,8 +281,8 @@ export default function ReminderPoliciesPage() {
               onChange={(e) => setForm({ ...form, maxReminders: Number(e.target.value) })} style={{ width: 80 }} />
           </div>
           <div>
-            <label><TipLabel tip="Never send two reminders closer together than this, even if other rules would.">Minimum interval (hours)</TipLabel></label><br />
-            <input type="number" min={0} step={0.5} value={form.minimumIntervalHours}
+            <label><TipLabel tip="Never send two reminders closer together than this, even if other rules would.">Minimum interval (hours; 0.05 = 3 min)</TipLabel></label><br />
+            <input type="number" min={0} step="any" value={form.minimumIntervalHours}
               onChange={(e) => setForm({ ...form, minimumIntervalHours: Number(e.target.value) })} style={{ width: 80 }} />
           </div>
           <div>

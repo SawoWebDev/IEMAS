@@ -47,7 +47,7 @@ public record SystemSettingDto(
 
 public record UpdateSystemSettingsRequest(Dictionary<string, string> Values);
 
-public record PublicSystemSettingsDto(string OrganizationName);
+public record PublicSystemSettingsDto(string OrganizationName, bool TestMode = false);
 
 public static class SystemSettingKeys
 {
@@ -345,8 +345,8 @@ public class SystemSettingsService
             + "separated by commas or new lines. Deadlines stop counting at that time, so nobody is reminded or escalated for hours when the team has already gone home. "
             + "Email that arrives later is still detected and shown straight away.",
             SettingValueType.LongText, "", 0, 200),
-        new(SystemSettingKeys.TestClockMinutes, "Inquiry supervision", "TEST MODE: count hours as minutes",
-            "For trying the system out only. On: every supervision time above runs 60 times faster (1 hour = 1 minute, 1 day = 24 minutes) "
+        new(SystemSettingKeys.TestClockMinutes, "Inquiry supervision", "TEST MODE: run the clock 180 times faster",
+            "For trying the system out only. On: every supervision time above runs 180 times faster (1 hour = 20 seconds, 1 day = 8 minutes) "
             + "and business hours, weekends and holidays are ignored. Turn it OFF before real use.", SettingValueType.Boolean, "false"),
         new(SystemSettingKeys.AiResolutionEnabled, "Inquiry supervision", "AI checks whether inquiries look resolved",
             "The AI reads the conversation and may mark an inquiry Potentially resolved. Only the agent can confirm it resolved.", SettingValueType.Boolean, "true"),
@@ -414,7 +414,8 @@ public class SystemSettingsService
     }
 
     public async Task<PublicSystemSettingsDto> GetPublicAsync(CancellationToken cancellationToken) =>
-        new(await GetValueAsync(_db, SystemSettingKeys.OrganizationName, cancellationToken));
+        new(await GetValueAsync(_db, SystemSettingKeys.OrganizationName, cancellationToken),
+            await GetBoolAsync(_db, SystemSettingKeys.TestClockMinutes, cancellationToken));
 
     /// <summary>All-or-nothing: every submitted value is validated before any is written.</summary>
     public async Task<Result<List<SystemSettingDto>>> UpdateAsync(UpdateSystemSettingsRequest request, CancellationToken cancellationToken)

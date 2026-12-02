@@ -39,6 +39,7 @@ public class AgentInstallKeyService
 
         string? email = null;
         string? ownerName = null;
+        var isSupervisor = false;
         if (!request.SelfEnrollment && !string.IsNullOrWhiteSpace(request.EmailAddress))
         {
             email = request.EmailAddress.Trim().ToLowerInvariant();
@@ -47,10 +48,23 @@ public class AgentInstallKeyService
                 .Select(a => new { Owner = a.OwnerEmployee })
                 .FirstOrDefaultAsync(cancellationToken);
             if (account is null)
-                return Result<CreatedInstallKey>.Failure($"{email} is not a monitored mailbox. Add it on the Email Accounts page first.");
-            if (account.Owner is null || !account.Owner.IsActive)
-                return Result<CreatedInstallKey>.Failure($"{email} has no active owner. Set the owner on the Email Accounts page first.");
-            ownerName = account.Owner.FullName;
+            {
+                // A Supervisor has no mailbox: the installer is for their PC only and shows them escalation pop-ups.
+                var supervisor = await _db.Employees.AsNoTracking()
+                    .FirstOrDefaultAsync(e => e.Email.ToLower() == email && e.IsManagement, cancellationToken);
+                if (supervisor is null)
+                    return Result<CreatedInstallKey>.Failure($"{email} is not a monitored mailbox or a Supervisor. Add the mailbox on the Email Accounts page, or give the user the Supervisor role on the Users page, first.");
+                if (!supervisor.IsActive)
+                    return Result<CreatedInstallKey>.Failure($"{supervisor.FullName} is not active.");
+                ownerName = supervisor.FullName;
+                isSupervisor = true;
+            }
+            else
+            {
+                if (account.Owner is null || !account.Owner.IsActive)
+                    return Result<CreatedInstallKey>.Failure($"{email} has no active owner. Set the owner on the Email Accounts page first.");
+                ownerName = account.Owner.FullName;
+            }
         }
 
         var rawKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
@@ -58,7 +72,8 @@ public class AgentInstallKeyService
         {
             KeyHash = Hash(rawKey),
             EmailAddress = email,
-            Label = request.SelfEnrollment ? "Company installer (everyone)" : email is null ? "Any monitored mailbox" : $"{ownerName} ({email})",
+            Label = request.SelfEnrollment ? "Company installer (everyone)" : email is null ? "Any monitored mailbox"
+                : isSupervisor ? $"Supervisor: {ownerName} ({email})" : $"{ownerName} ({email})",
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(request.ValidDays),
             MaxUses = request.MaxUses,
             AllowsSelfEnrollment = request.SelfEnrollment,
@@ -90,6 +105,12 @@ public class AgentInstallKeyService
             .Where(a => emails.Contains(a.EmailAddress) && a.OwnerEmployee != null)
             .Select(a => new { a.EmailAddress, a.OwnerEmployee!.FullName })
             .ToListAsync(cancellationToken);
+        // Installers made for a Supervisor (no mailbox) show the supervisor's name too.
+        var supervisorNames = await _db.Employees.AsNoTracking()
+            .Where(e => e.IsManagement && emails.Contains(e.Email.ToLower()))
+            .Select(e => new { EmailAddress = e.Email.ToLower(), e.FullName })
+            .ToListAsync(cancellationToken);
+        owners.AddRange(supervisorNames.Where(s => owners.All(o => o.EmailAddress != s.EmailAddress)));
 
         return rows.Select(r => new AgentInstallKeyDto(
             r.Id, r.EmailAddress, owners.FirstOrDefault(o => o.EmailAddress == r.EmailAddress)?.FullName, r.Label, r.CreatedAt, r.CreatedBy,

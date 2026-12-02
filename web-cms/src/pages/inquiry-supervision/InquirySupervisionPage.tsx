@@ -15,6 +15,7 @@ import StatCard from "../../components/StatCard";
 import { selectedRowStyle } from "../../components/styles";
 import { useAuthStore } from "../../store/authStore";
 import { InfoTip } from "../../components/help/Tooltip";
+import TimingModeSwitch from "../../components/TimingModeSwitch";
 
 /** The columns of the per-agent table; each is also a list filter ("bucket"). */
 const BUCKETS: Array<{ key: string; label: string; count: (a: AgentInquiryCountsDto) => number; help: string }> = [
@@ -113,6 +114,7 @@ export default function InquirySupervisionPage() {
             <button onClick={runNow} disabled={running} data-tip="Run the supervision check immediately instead of waiting for the next one-minute cycle: deadlines are re-checked and any due reminders or escalations are sent.">{running ? "Running…" : "Check now"}</button>
           )}
         </div>
+        {isAdmin && <TimingModeSwitch />}
         <p style={{ color: "var(--color-text-muted)", fontSize: 13, maxWidth: 900 }}>
           Every customer inquiry is followed until the agent confirms it is resolved. A first reply does not end it.
           The agent is reminded when a deadline passes; management is emailed when an inquiry stays neglected.

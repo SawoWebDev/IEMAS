@@ -379,13 +379,13 @@ export default function EscalationPoliciesPage() {
                 onChange={(e) => setForm({ ...form, triggerReminderCount: Number(e.target.value) })} style={{ width: 80 }} />
             </div>
             <div>
-              <label><TipLabel tip="Extra hours after the last reminder before escalating, so the agent can still act.">Grace period (hours)</TipLabel></label><br />
-              <input type="number" min={0} step={0.5} value={form.gracePeriodHours}
+              <label><TipLabel tip="Extra hours after the last reminder before escalating, so the agent can still act.">Grace period (hours; 0.05 = 3 min)</TipLabel></label><br />
+              <input type="number" min={0} step="any" value={form.gracePeriodHours}
                 onChange={(e) => setForm({ ...form, gracePeriodHours: Number(e.target.value) })} style={{ width: 80 }} />
             </div>
             <div>
               <label><TipLabel tip="Wait at least this long before escalating the same Case again (to the next level).">Cooldown (hours)</TipLabel></label><br />
-              <input type="number" min={0} step={0.5} value={form.cooldownHours}
+              <input type="number" min={0} step="any" value={form.cooldownHours}
                 onChange={(e) => setForm({ ...form, cooldownHours: Number(e.target.value) })} style={{ width: 80 }} />
             </div>
             <div>
@@ -431,7 +431,7 @@ export default function EscalationPoliciesPage() {
               <thead>
                 <tr>
                   <th style={thStyle}>Level</th>
-                  <th style={thStyle}>Delay (hours)<InfoTip text="Hours after the previous level before this one is used." /></th>
+                  <th style={thStyle}>Delay (hours; 0.05 = 3 min)<InfoTip text="Hours after the previous level before this one is used." /></th>
                   <th style={thStyle}>Recipient Type<InfoTip text="Who to tell: the Case owner, their supervisor, the department manager, a named employee or a group." /></th>
                   <th style={thStyle}>Specific Employee / Group<InfoTip text="Pick the person or group when the recipient type asks for one." /></th>
                   <th style={thStyle}></th>
@@ -445,7 +445,7 @@ export default function EscalationPoliciesPage() {
                         onChange={(e) => updateLevelRow(i, { level: Number(e.target.value) })} style={{ width: 60 }} />
                     </td>
                     <td style={tdStyle}>
-                      <input type="number" min={0} step={0.5} value={l.delayHours}
+                      <input type="number" min={0} step="any" value={l.delayHours}
                         onChange={(e) => updateLevelRow(i, { delayHours: Number(e.target.value) })} style={{ width: 80 }} />
                     </td>
                     <td style={tdStyle}>

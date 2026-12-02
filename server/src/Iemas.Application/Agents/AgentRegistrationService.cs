@@ -70,7 +70,11 @@ public class AgentRegistrationService
         // activity, not an arbitrary email address.
         var accountExists = await _db.EmailAccounts
             .AnyAsync(a => a.EmailAddress == email && a.Purpose == EmailAccountPurpose.Inbound, cancellationToken);
-        if (!accountExists)
+        // A Supervisor has no mailbox, so a supervisor installer registers with the Supervisor's own email address.
+        // That is only ever done with a personal installer key from the CMS (see CheckInstallKeyAsync).
+        var isSupervisorEmail = !accountExists && !string.IsNullOrWhiteSpace(request.InstallKey)
+            && await _db.Employees.AnyAsync(e => e.Email.ToLower() == email && e.IsManagement && e.IsActive, cancellationToken);
+        if (!accountExists && !isSupervisorEmail)
         {
             return Result<RegisterAgentResponse>.Failure("This email address does not correspond to an enrolled IEMAS email account.");
         }
@@ -147,6 +151,17 @@ public class AgentRegistrationService
             .Where(a => a.EmailAddress == email && a.Purpose == EmailAccountPurpose.Inbound && a.OwnerEmployeeId != null)
             .Select(a => a.OwnerEmployee)
             .FirstOrDefaultAsync(cancellationToken);
+        if (owner is null && key.EmailAddress is not null)
+        {
+            // Supervisor installer: the key names the Supervisor's address, and that person has no mailbox.
+            owner = await _db.Employees.FirstOrDefaultAsync(e => e.Email.ToLower() == email && e.IsManagement, cancellationToken);
+            if (owner is not null && !owner.IsActive)
+            {
+                return Result<(AgentInstallKey, Employee)>.Failure($"{owner.FullName} is not active in IEMAS. Ask your IEMAS administrator.");
+            }
+            if (owner is not null) return Result<(AgentInstallKey, Employee)>.Success((key, owner));
+        }
+
         if (owner is null || !owner.IsActive)
         {
             return Result<(AgentInstallKey, Employee)>.Failure($"The mailbox {email} has no active owner in IEMAS yet. Ask your IEMAS administrator to set its owner on the Email Accounts page, then start the Agent again.");

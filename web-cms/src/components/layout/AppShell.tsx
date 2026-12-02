@@ -9,6 +9,7 @@ import NavIcon from "./NavIcon";
 import PageIntro from "../help/PageIntro";
 import { hasGuide, loadSeenGuides, saveSeenGuides } from "../help/guideStorage";
 import { TooltipLayer } from "../help/Tooltip";
+import { TIMING_MODE_EVENT } from "../TimingModeSwitch";
 
 export default function AppShell() {
   const user = useAuthStore((s) => s.user);
@@ -16,6 +17,7 @@ export default function AppShell() {
   const location = useLocation();
   const [organizationName, setOrganizationName] = useState("IEMAS");
   const [pausedLabels, setPausedLabels] = useState<string[]>([]);
+  const [testTiming, setTestTiming] = useState(false);
   // The theme in force right now (light or dark), also when it follows the Windows setting.
   const [theme, setTheme] = useState<"light" | "dark">(() => (document.documentElement.dataset.theme === "light" ? "light" : "dark"));
 
@@ -53,12 +55,19 @@ export default function AppShell() {
 
   useEffect(() => {
     apiClient
-      .get<{ organizationName: string }>("/system-settings/public")
-      .then((r) => setOrganizationName(r.data.organizationName))
+      .get<{ organizationName: string; testMode?: boolean }>("/system-settings/public")
+      .then((r) => { setOrganizationName(r.data.organizationName); setTestTiming(!!r.data.testMode); })
       .catch(() => undefined);
   }, []);
 
   // Re-checked on navigation so a pause set on the Maintenance page shows up immediately elsewhere.
+  // The timing-mode switch tells the header straight away, so the banner never lags behind the setting.
+  useEffect(() => {
+    const onChange = (e: Event) => setTestTiming(!!(e as CustomEvent<boolean>).detail);
+    window.addEventListener(TIMING_MODE_EVENT, onChange);
+    return () => window.removeEventListener(TIMING_MODE_EVENT, onChange);
+  }, []);
+
   useEffect(() => {
     apiClient
       .get<PauseControlDto[]>("/maintenance/pause")
@@ -122,6 +131,11 @@ export default function AppShell() {
           </button>
         </header>
         <main className="app-content">
+          {testTiming && (
+            <NavLink to="/inquiry-supervision" style={testBannerStyle}>
+              <b>TEST TIMING is on:</b> reminders and escalations run 180 times faster (1 hour = 20 seconds). Click here to switch back to Normal.
+            </NavLink>
+          )}
           {pausedLabels.length > 0 && (
             <NavLink to="/maintenance" style={pauseBannerStyle}>
               Emergency Pause active: {pausedLabels.join(", ")}
@@ -138,6 +152,16 @@ export default function AppShell() {
     </div>
   );
 }
+
+const testBannerStyle: React.CSSProperties = {
+  display: "block",
+  background: "#b45309",
+  color: "#fff",
+  padding: "8px 12px",
+  borderRadius: 6,
+  marginBottom: 16,
+  textDecoration: "none",
+};
 
 const pauseBannerStyle: React.CSSProperties = {
   display: "block",
