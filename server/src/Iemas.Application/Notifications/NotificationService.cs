@@ -86,7 +86,7 @@ public class NotificationService
     /// </param>
     public async Task<NotificationSendOutcome> SendForCaseAsync(
         NotificationType type, Case targetCase, AgentPushCommandType pushType, int? reminderCount, CancellationToken cancellationToken,
-        Guid? emailMessageId = null)
+        Guid? emailMessageId = null, string? appendNote = null)
     {
         if (targetCase.OwnerEmployeeId is not Guid employeeId)
         {
@@ -119,7 +119,9 @@ public class NotificationService
             Type = type,
             EmailMessageId = emailMessageId,
             Title = Render(template.Title, variables),
-            Message = Render(template.MessageText, variables),
+            // The note (a countdown to the next reminder or to the escalation) is added after the editable text,
+            // so it also shows when an administrator has changed the template wording.
+            Message = Render(template.MessageText, variables) + (string.IsNullOrWhiteSpace(appendNote) ? "" : "\n" + appendNote),
             Status = NotificationDeliveryStatus.Scheduled,
         };
         _db.Notifications.Add(notification);
@@ -310,6 +312,27 @@ public class NotificationService
             .Where(name => !NotificationTemplateDefaults.SupportedVariables.Contains(name))
             .Distinct()
             .ToList();
+
+    /// <summary>
+    /// "5:35 PM (in 3h 0m)": when the next step is due, in the business time zone, and how long that is from now.
+    /// A due time on another day names the day ("tomorrow 9:12 AM", "Mon 2 Dec 9:12 AM").
+    /// </summary>
+    public static string DescribeCountdown(DateTimeOffset now, DateTimeOffset due, TimeZoneInfo zone)
+    {
+        var localNow = TimeZoneInfo.ConvertTime(now, zone);
+        var localDue = TimeZoneInfo.ConvertTime(due, zone);
+        var clock = localDue.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+        var dayDiff = localDue.Date - localNow.Date;
+        var when = dayDiff.Days switch
+        {
+            0 => clock,
+            1 => $"tomorrow {clock}",
+            _ => $"{localDue.ToString("ddd d MMM", System.Globalization.CultureInfo.InvariantCulture)} {clock}",
+        };
+        var remaining = due - now;
+        var remainingText = remaining.TotalMinutes < 1 ? "under a minute" : FormatElapsed(remaining);
+        return $"{when} (in {remainingText})";
+    }
 
     public static string FormatElapsed(TimeSpan elapsed)
     {

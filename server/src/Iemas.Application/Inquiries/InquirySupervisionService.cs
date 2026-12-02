@@ -145,7 +145,8 @@ public class InquirySupervisionService
             case SupervisionActionKind.Reminder:
                 c.EpisodeRemindersSent++;
                 c.EpisodeLastReminderAt = now;
-                await RecordAndNotifyAsync(c, action, now, c.EpisodeRemindersSent, cancellationToken);
+                await RecordAndNotifyAsync(c, action, now, c.EpisodeRemindersSent, cancellationToken,
+                    await ReminderCountdownAsync(c, action, now, settings, calendar, cancellationToken));
                 return $"reminder - {action.Reason}";
 
             case SupervisionActionKind.WaitExpired:
@@ -194,7 +195,24 @@ public class InquirySupervisionService
     }
 
     /// <summary>A Reminder row (history, counts in the CMS) plus the agent pop-up.</summary>
-    private async Task RecordAndNotifyAsync(Case c, SupervisionAction action, DateTimeOffset now, int? reminderCount, CancellationToken cancellationToken)
+    /// <summary>
+    /// The countdown line added to a reminder pop-up: when the next reminder is due, or, on the last reminder before
+    /// escalation, when the inquiry will be escalated. The next step is always one reminder interval after this one
+    /// (see <see cref="SupervisionRules"/>), counted in business time, so the clock time shown is the real one.
+    /// </summary>
+    private async Task<string> ReminderCountdownAsync(Case c, SupervisionAction action, DateTimeOffset now, SupervisionSettings settings, BusinessCalendar calendar, CancellationToken cancellationToken)
+    {
+        var zone = await SystemSettingsService.GetDefaultTimeZoneAsync(_db, cancellationToken);
+        var next = NotificationService.DescribeCountdown(now, calendar.AddBusinessHours(now, settings.ReminderIntervalBusinessHours), zone);
+        var sentAt = TimeZoneInfo.ConvertTime(now, zone).ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+        if (c.EpisodeRemindersSent < settings.RemindersBeforeEscalation)
+            return $"Reminder {c.EpisodeRemindersSent} of {settings.RemindersBeforeEscalation}, sent {sentAt}. Next reminder: {next}.";
+        return action.Notification == NotificationType.EscalationWarning
+            ? $"LAST reminder, sent {sentAt}. Escalation to your supervisor: {next}, unless you reply."
+            : $"Last reminder, sent {sentAt}.";
+    }
+
+    private async Task RecordAndNotifyAsync(Case c, SupervisionAction action, DateTimeOffset now, int? reminderCount, CancellationToken cancellationToken, string? countdown = null)
     {
         var sequence = await _db.Reminders.CountAsync(r => r.CaseId == c.Id, cancellationToken) + 1;
         _db.Reminders.Add(new Reminder
@@ -213,7 +231,7 @@ public class InquirySupervisionService
 
         if (_notifications is not null && action.Notification is NotificationType type)
         {
-            await _notifications.SendForCaseAsync(type, c, AgentPushCommandType.ShowReminder, reminderCount, cancellationToken);
+            await _notifications.SendForCaseAsync(type, c, AgentPushCommandType.ShowReminder, reminderCount, cancellationToken, appendNote: countdown);
         }
     }
 
