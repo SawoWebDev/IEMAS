@@ -62,7 +62,9 @@ public class AttendanceService
 
     // ------------------------------------------------------------------ absences
 
-    public async Task<Result<AbsenceDto>> CreateAsync(CreateAbsenceRequest request, string? actorEmail, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <param name="filedByEmployee">True when the person filed it themselves from the IEMAS Agent on their PC.</param>
+    public async Task<Result<AbsenceDto>> CreateAsync(CreateAbsenceRequest request, string? actorEmail, DateTimeOffset now, CancellationToken cancellationToken,
+        bool filedByEmployee = false)
     {
         var employee = await _db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == request.EmployeeId, cancellationToken);
         if (employee is null) return Result<AbsenceDto>.Failure("Choose who is away.");
@@ -116,6 +118,8 @@ public class AttendanceService
         // An absence that starts today takes effect at once (inquiries move to the cover now, not in a minute).
         if (absence.Covers(today)) await MoveInquiriesToCoversAsync(now, cancellationToken);
 
+        await TellSupervisorAsync(employee, absence, cover?.FullName, filedByEmployee ? "filed a leave" : $"was logged as away by {actorEmail ?? "an administrator"}", cancellationToken);
+
         return Result<AbsenceDto>.Success(ToDto(absence, employee.FullName, cover?.FullName, today));
     }
 
@@ -135,6 +139,62 @@ public class AttendanceService
                 $"{absence.Employee.FullName}: {absence.Reason} {Range(absence.StartDate, absence.EndDate)}", cancellationToken);
         }
         return Result<bool>.Success(true);
+    }
+
+    // ------------------------------------------------------------------ filed from the Agent
+
+    /// <summary>The employee's own absences that are now or coming up, for the Agent's "File a leave" window.</summary>
+    public async Task<List<AbsenceDto>> ListOwnAsync(Guid employeeId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var today = await AbsenceLookup.TodayAsync(_db, now, cancellationToken);
+        var list = await _db.EmployeeAbsences.AsNoTracking().Include(a => a.Employee).Include(a => a.CoverEmployee)
+            .Where(a => a.EmployeeId == employeeId && a.CancelledAt == null && a.EndDate >= today)
+            .OrderBy(a => a.StartDate).Take(50).ToListAsync(cancellationToken);
+        return list.Select(a => ToDto(a, a.Employee.FullName, a.CoverEmployee?.FullName, today)).ToList();
+    }
+
+    /// <summary>The employee withdraws one of their own absences (or ends it early); their supervisor is told.</summary>
+    public async Task<Result<bool>> CancelOwnAsync(Guid employeeId, Guid absenceId, CancellationToken cancellationToken)
+    {
+        var absence = await _db.EmployeeAbsences.AsNoTracking().Include(a => a.Employee)
+            .FirstOrDefaultAsync(a => a.Id == absenceId && a.EmployeeId == employeeId, cancellationToken);
+        if (absence is null) return Result<bool>.Failure("That leave was not found.");
+        var result = await CancelAsync(absenceId, absence.Employee.Email, cancellationToken);
+        if (result.Succeeded) await TellSupervisorAsync(absence.Employee, absence, null, "withdrew a leave", cancellationToken);
+        return result;
+    }
+
+    /// <summary>
+    /// The person's supervisor gets a view-only pop-up (and an email) whenever leave is filed or withdrawn for them,
+    /// so they know who is away and who covers, without having to look at the Dashboard.
+    /// </summary>
+    private async Task TellSupervisorAsync(Employee employee, EmployeeAbsence absence, string? coverName, string what, CancellationToken cancellationToken)
+    {
+        var supervisor = employee.SupervisorEmployeeId is Guid sid
+            ? await _db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == sid && e.IsActive, cancellationToken)
+            : null;
+        if (supervisor is null) return;
+
+        var withdrawn = what.StartsWith("withdrew", StringComparison.Ordinal);
+        var title = withdrawn ? $"Leave withdrawn: {employee.FullName}" : $"Leave filed: {employee.FullName}";
+        var message = $"{employee.FullName} {what}: {absence.Reason}, {Range(absence.StartDate, absence.EndDate)}."
+            + (withdrawn ? " They are expected in as usual."
+                : coverName is not null ? $" {coverName} covers their inquiries meanwhile."
+                : " Nobody is covering, so you get a pop-up for each new inquiry for them while they are away.")
+            + " Administrators can change it on the CMS Dashboard (Attendance).";
+
+        try
+        {
+            if (_notifications is not null)
+                await _notifications.SendViewOnlyNoticeAsync(supervisor.Id, null, null, NotificationType.UpdateRequested, title, message, cancellationToken);
+            if (_email is not null && !string.IsNullOrWhiteSpace(supervisor.Email))
+                await _email.SendAsync(new OutboundEmail(new[] { new EmailRecipient(supervisor.FullName, supervisor.Email) },
+                    $"[IEMAS] {title}", $"Hello {supervisor.FullName},\n\n{message}\n"), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The leave is saved; a failed notice must not undo it.
+        }
     }
 
     // ------------------------------------------------------------------ overview

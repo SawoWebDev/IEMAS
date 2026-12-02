@@ -112,3 +112,9 @@ public record WorkingRulesDto(string WorkingHours, int FirstReplyBusinessHours, 
 public record PracticeInquiryResult(bool Sent, string Mailbox, string Subject, string Message, string? Error);
 
 public record AgentPushMessage(string Type, Guid? CaseId, string? CaseNumber, string? Title, string? Message, DateTimeOffset? ServerTimeUtc);
+
+/// <summary>POST api/v1/agent/leaves: a leave the employee files from the tray menu (dates in the company time zone, both inclusive).</summary>
+public record FileLeaveRequest(DateOnly StartDate, DateOnly EndDate, string Reason);
+
+/// <summary>GET api/v1/agent/leaves: the employee's own leaves that are now or coming up. State is Now or Upcoming.</summary>
+public record LeaveDto(Guid Id, DateOnly StartDate, DateOnly EndDate, string Reason, string? CoverName, string State);

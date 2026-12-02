@@ -1,0 +1,85 @@
+<Window x:Class="Iemas.Agent.Views.LeaveWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="File a leave - IEMAS" Icon="pack://application:,,,/IemasAgent;component/Assets/iemas.ico"
+        Width="460" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" Background="#F3F4F6" FontFamily="Segoe UI" FontSize="13">
+    <Window.Resources>
+        <Style x:Key="Btn" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#D1D5DB"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PrimaryBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
+            <Setter Property="Background" Value="#0D9488"/>
+            <Setter Property="BorderBrush" Value="#0D9488"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+    </Window.Resources>
+
+    <StackPanel Margin="18">
+        <TextBlock Text="File a leave" FontSize="18" FontWeight="SemiBold" Foreground="#111827"/>
+        <TextBlock TextWrapping="Wrap" Foreground="#4B5563" Margin="0,6,0,14"
+                   Text="Tell IEMAS when you will be away. Your supervisor gets a pop-up and an email straight away. While you are away you get no reminders, and new inquiries for you are passed to your supervisor."/>
+
+        <Border Background="White" CornerRadius="8" Padding="14" BorderBrush="#E5E7EB" BorderThickness="1">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="First day away" Foreground="#374151" Margin="0,0,0,4"/>
+                        <DatePicker x:Name="FromDate" SelectedDateFormat="Long" SelectedDateChanged="FromDate_Changed"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Last day away" Foreground="#374151" Margin="0,0,0,4"/>
+                        <DatePicker x:Name="ToDate" SelectedDateFormat="Long"/>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="Reason" Foreground="#374151" Margin="0,12,0,4"/>
+                <ComboBox x:Name="ReasonBox" SelectionChanged="ReasonBox_Changed">
+                    <ComboBoxItem Content="Leave" IsSelected="True"/>
+                    <ComboBoxItem Content="Sick leave"/>
+                    <ComboBoxItem Content="Training"/>
+                    <ComboBoxItem Content="Out of office / field work"/>
+                    <ComboBoxItem Content="Other"/>
+                </ComboBox>
+                <TextBox x:Name="OtherReason" Margin="0,8,0,0" Padding="6,4" MaxLength="200" Visibility="Collapsed"
+                         ToolTip="Describe the reason, e.g. Trade fair"/>
+
+                <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                    <Button x:Name="FileButton" Content="File leave" Style="{StaticResource PrimaryBtn}" Click="File_Click"/>
+                    <Button Content="Close" Style="{StaticResource Btn}" Click="Close_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="StatusText" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Your leaves" FontWeight="SemiBold" Foreground="#111827" Margin="0,16,0,6"/>
+        <StackPanel x:Name="LeavesPanel"/>
+        <TextBlock x:Name="NoLeavesText" Text="None filed." Foreground="#6B7280"/>
+    </StackPanel>
+</Window>

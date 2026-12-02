@@ -167,6 +167,39 @@ public class IemasApiClient : IDisposable
             return await ReadResultAsync<PracticeInquiryResult>(response, ct);
         });
 
+    /// <summary>The employee's own leaves that are now or coming up.</summary>
+    public Task<ApiResult<List<LeaveDto>>> GetMyLeavesAsync(CancellationToken ct) =>
+        ExecuteAsync<List<LeaveDto>>(async () =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "api/v1/agent/leaves");
+            ApplyAuth(request);
+            using var response = await _http.SendAsync(request, ct);
+            return await ReadResultAsync<List<LeaveDto>>(response, ct);
+        });
+
+    /// <summary>Files a leave; the server tells the employee's supervisor with a pop-up and an email.</summary>
+    public Task<ApiResult<LeaveDto>> FileLeaveAsync(FileLeaveRequest leave, CancellationToken ct) =>
+        ExecuteAsync<LeaveDto>(async () =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/agent/leaves")
+            {
+                Content = JsonContent.Create(leave, options: JsonOptions),
+            };
+            ApplyAuth(request);
+            using var response = await _http.SendAsync(request, ct);
+            return await ReadResultAsync<LeaveDto>(response, ct);
+        });
+
+    /// <summary>Withdraws one of the employee's own leaves (or ends it early).</summary>
+    public Task<ApiResult<bool>> CancelLeaveAsync(Guid id, CancellationToken ct) =>
+        ExecuteAsync<bool>(async () =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"api/v1/agent/leaves/{id}/cancel");
+            ApplyAuth(request);
+            using var response = await _http.SendAsync(request, ct);
+            return await ReadResultAsync<bool>(response, ct);
+        });
+
     /// <summary>The newest Agent the server publishes, when it lets PCs update themselves.</summary>
     public Task<ApiResult<AgentUpdateInfo>> GetUpdateInfoAsync(CancellationToken ct) =>
         ExecuteAsync<AgentUpdateInfo>(async () =>

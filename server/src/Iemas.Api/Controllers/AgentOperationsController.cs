@@ -2,6 +2,7 @@ using Iemas.Application.Agents;
 using Iemas.Application.Agents.Dtos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Iemas.Api.Controllers;
 
@@ -67,6 +68,32 @@ public class AgentOperationsController : ControllerBase
     [HttpGet("working-rules")]
     public async Task<ActionResult<Iemas.Application.Inquiries.WorkingRulesDto>> WorkingRules(CancellationToken cancellationToken) =>
         Ok(await _practice.GetWorkingRulesAsync(EmployeeId, cancellationToken));
+
+    /// <summary>The employee's own leaves that are now or coming up ("File a leave" in the Agent's tray menu).</summary>
+    [HttpGet("leaves")]
+    public async Task<ActionResult<List<Iemas.Application.Attendance.AbsenceDto>>> MyLeaves(
+        [FromServices] Iemas.Application.Attendance.AttendanceService attendance, CancellationToken cancellationToken) =>
+        Ok(await attendance.ListOwnAsync(EmployeeId, DateTimeOffset.UtcNow, cancellationToken));
+
+    /// <summary>The employee files a leave from their PC. It applies as filed; their supervisor gets a pop-up and an email.</summary>
+    [HttpPost("leaves")]
+    public async Task<ActionResult<Iemas.Application.Attendance.AbsenceDto>> FileLeave(
+        [FromBody] FileLeaveRequest request, [FromServices] Iemas.Application.Attendance.AttendanceService attendance, CancellationToken cancellationToken)
+    {
+        var email = await _db.Employees.Where(e => e.Id == EmployeeId).Select(e => e.Email).FirstOrDefaultAsync(cancellationToken);
+        var result = await attendance.CreateAsync(
+            new Iemas.Application.Attendance.CreateAbsenceRequest(EmployeeId, request.StartDate, request.EndDate, request.Reason, null),
+            email, DateTimeOffset.UtcNow, cancellationToken, filedByEmployee: true);
+        return result.Succeeded ? Ok(result.Value) : BadRequest(new { message = result.Error });
+    }
+
+    /// <summary>The employee withdraws one of their own leaves (or ends it early when back).</summary>
+    [HttpPost("leaves/{id:guid}/cancel")]
+    public async Task<IActionResult> CancelLeave(Guid id, [FromServices] Iemas.Application.Attendance.AttendanceService attendance, CancellationToken cancellationToken)
+    {
+        var result = await attendance.CancelOwnAsync(EmployeeId, id, cancellationToken);
+        return result.Succeeded ? NoContent() : BadRequest(new { message = result.Error });
+    }
 
     /// <summary>"Send me a practice inquiry" in the Agent's welcome tour: a sample customer email to this employee's own mailbox.</summary>
     [HttpPost("practice-inquiry")]
@@ -144,3 +171,6 @@ public class AgentOperationsController : ControllerBase
 }
 
 public record AgentUpdateInfoDto(bool Available, string? Version, string? Sha256, long? SizeBytes);
+
+/// <summary>A leave filed by the employee from the IEMAS Agent on their PC (dates in the business time zone, both inclusive).</summary>
+public record FileLeaveRequest(DateOnly StartDate, DateOnly EndDate, string? Reason);

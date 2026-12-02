@@ -63,7 +63,9 @@ public partial class PopupWindow : Window
         var t = title.ToLowerInvariant();
         (string Badge, string Accent, string Tint, string Text) style =
             // Checked before "follow": the customer chased an inquiry we still haven't answered. Not a new email.
-            t.Contains("needs your response") || t.Contains("wrote again") ? ("NEEDS RESPONSE", "#E11D48", "#FFE4E6", "#9F1239")
+            // A colleague's leave (shown to their supervisor): teal, so it is not mistaken for customer work.
+            t.StartsWith("leave ") ? ("LEAVE", "#0D9488", "#CCFBF1", "#115E59")
+            : t.Contains("needs your response") || t.Contains("wrote again") ? ("NEEDS RESPONSE", "#E11D48", "#FFE4E6", "#9F1239")
             : t.Contains("warning") ? ("ESCALATION WARNING", "#EA580C", "#FFEDD5", "#9A3412")
             : t.Contains("escalat") ? ("ESCALATED", "#DC2626", "#FEE2E2", "#991B1B")
             : t.Contains("overdue") ? ("OVERDUE", "#DC2626", "#FEE2E2", "#991B1B")

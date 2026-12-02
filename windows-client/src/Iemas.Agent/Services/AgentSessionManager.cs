@@ -406,6 +406,12 @@ public class AgentSessionManager : IAsyncDisposable
 
     public Task<ApiResult<PracticeInquiryResult>> SendPracticeInquiryAsync() => _api.SendPracticeInquiryAsync(CancellationToken.None);
 
+    public Task<ApiResult<List<LeaveDto>>> GetMyLeavesAsync() => _api.GetMyLeavesAsync(CancellationToken.None);
+
+    public Task<ApiResult<LeaveDto>> FileLeaveAsync(FileLeaveRequest leave) => _api.FileLeaveAsync(leave, CancellationToken.None);
+
+    public Task<ApiResult<bool>> CancelLeaveAsync(Guid id) => _api.CancelLeaveAsync(id, CancellationToken.None);
+
     /// <summary>Raised once, the first time this PC connects (the welcome tour has not been shown yet).</summary>
     public event Action? WelcomeTourDue;
 

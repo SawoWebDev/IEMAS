@@ -148,6 +148,7 @@ public partial class App : Application
         menu.Items.Add("Settings", null, (_, _) => { ShowMainWindow(); _mainWindow?.ShowSettings(); });
         menu.Items.Add("Help", null, (_, _) => { ShowMainWindow(); _mainWindow?.ShowHelp(); });
         menu.Items.Add("Welcome tour", null, (_, _) => ShowWelcomeTour());
+        menu.Items.Add("File a leave...", null, (_, _) => ShowLeaveWindow());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitApplication());
         _notifyIcon.ContextMenuStrip = menu;
@@ -222,6 +223,23 @@ public partial class App : Application
     private Views.WelcomeWindow? _welcome;
 
     /// <summary>The first-run tour (also from the tray menu). One at a time; marked as shown when it opens.</summary>
+    private Views.LeaveWindow? _leave;
+
+    /// <summary>"File a leave": the employee says when they will be away; their supervisor gets a pop-up.</summary>
+    public void ShowLeaveWindow()
+    {
+        if (_leave is not null) { _leave.Activate(); return; }
+        if (Session.State != SessionState.Connected)
+        {
+            MessageBox.Show("Filing a leave needs this PC to be connected to IEMAS. Try again in a moment.", "IEMAS Agent", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        _leave = new Views.LeaveWindow(Session.GetMyLeavesAsync, Session.FileLeaveAsync, Session.CancelLeaveAsync);
+        _leave.Closed += (_, _) => _leave = null;
+        _leave.Show();
+        _leave.Activate();
+    }
+
     public void ShowWelcomeTour()
     {
         if (_welcome is not null) { _welcome.Activate(); return; }

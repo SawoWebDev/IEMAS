@@ -108,6 +108,7 @@ public class AttendanceServiceTests
         using var _ = w.Db;
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         await w.Service.CreateAsync(new CreateAbsenceRequest(w.Rafael.Id, today, today.AddDays(2), "Sick", null), "admin@sawo.com", DateTimeOffset.UtcNow, CancellationToken.None);
+        w.Dispatcher.Sent.Clear();   // the "Leave filed" notice to the supervisor (covered in LeaveFilingTests)
         var theCase = OpenCase(w.Rafael.Id, "CASE-000100");
         w.Db.Cases.Add(theCase);
         await w.Db.SaveChangesAsync();
