@@ -290,6 +290,7 @@
 
         <!-- Bottom nav: §9 "Waiting (2)  History  Settings" -->
         <Border Grid.Row="2" Background="White" BorderBrush="#E5E7EB" BorderThickness="0,1,0,0">
+            <StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <Button Content="Action Required" Style="{StaticResource TabButton}" Click="ShowActionRequired_Click"
                         ToolTip="Customer inquiries that need something from you now."/>
@@ -303,6 +304,9 @@
                         ToolTip="Server address, start with Windows, sign out."/>
                 <Button Content="Help" Style="{StaticResource TabButton}" Click="ShowHelp_Click"
                         ToolTip="How IEMAS works and what each button does."/>
+            </StackPanel>
+            <TextBlock Text="{Binding VersionText}" HorizontalAlignment="Right" Foreground="#6B7280" FontSize="11" Margin="0,0,10,5"
+                       ToolTip="The Agent version installed on this PC."/>
             </StackPanel>
         </Border>
     </Grid>
