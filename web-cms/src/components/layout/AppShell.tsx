@@ -6,6 +6,7 @@ import { useAuthStore } from "../../store/authStore";
 import { setThemePreference } from "../../theme";
 import { MENU, findMenuLocation, helpAnchor } from "./navigation";
 import NavIcon from "./NavIcon";
+import HeaderSearch from "./HeaderSearch";
 import PageIntro from "../help/PageIntro";
 import { hasGuide, loadSeenGuides, saveSeenGuides } from "../help/guideStorage";
 import { TooltipLayer } from "../help/Tooltip";
@@ -109,6 +110,7 @@ export default function AppShell() {
             <div className="app-header-title">{here?.item.label ?? "IEMAS"}</div>
             {here?.tab && here.tab.label !== here.item.label && <div className="app-header-sub">{here.tab.label}</div>}
           </div>
+          <HeaderSearch />
           {activeItem && activeItem.path !== "/help" && (
             <NavLink to={`/help#${helpAnchor(activeItem.path)}`} className="app-header-help" title={`What is ${activeItem.label}?`}>
               <NavIcon name="help" size={16} /> Help for this page

@@ -58,7 +58,31 @@ export default function QuickInstallers() {
   const serverUrl = window.location.origin;
   const onLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(serverUrl);
 
+  const [release, setRelease] = useState<{ version: string | null; autoUpdate: boolean; pcsOnOlderVersion: number; problem: string | null } | null>(null);
+  const [updating, setUpdating] = useState(false);
+
+  const loadRelease = () =>
+    apiClient.get("/agent-installers/release").then((r) => setRelease(r.data)).catch(() => undefined);
+
+  async function updateNow() {
+    setUpdating(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await apiClient.post<{ sent: number }>("/agent-installers/update-now");
+      setMessage(res.data.sent > 0
+        ? `Asked ${res.data.sent} connected PC${res.data.sent === 1 ? "" : "s"} to update now. Each downloads the new Agent and restarts by itself within a minute or so. PCs on Agent 1.6.0 or older (and PCs that are off) update on their normal 30-minute check or when they next connect.`
+        : "No PC is connected right now. PCs update on their own within 30 minutes of connecting.");
+      setTimeout(loadRelease, 60000);
+    } catch (err: any) {
+      setError(err.response?.data?.message ?? "Could not ask the PCs to update.");
+    } finally {
+      setUpdating(false);
+    }
+  }
+
   useEffect(() => {
+    loadRelease();
     apiClient.get<EmployeeDto[]>("/employees")
       .then((r) => setSupervisors(r.data.filter((e) => e.isManagement && e.isActive).sort((a, b) => a.fullName.localeCompare(b.fullName))))
       .catch(() => undefined);
@@ -105,6 +129,25 @@ export default function QuickInstallers() {
           </button>
         ))}
       </div>
+
+      {release && !release.problem && (
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--color-border)" }}>
+          <span style={{ fontSize: 13 }}>
+            Agent on the server: <b>{release.version ?? "unknown"}</b>.{" "}
+            {release.pcsOnOlderVersion > 0
+              ? <><b>{release.pcsOnOlderVersion}</b> PC{release.pcsOnOlderVersion === 1 ? " is" : "s are"} on an older version.</>
+              : "All PCs are up to date."}
+          </span>
+          {release.pcsOnOlderVersion > 0 && (
+            <button disabled={updating || !release.autoUpdate} onClick={updateNow}
+                    data-tip={release.autoUpdate
+                      ? "Asks every connected PC to update right now instead of waiting for its 30-minute check. Works on PCs that already run Agent 1.7 or newer; older ones update on their normal check."
+                      : "Automatic updates are off. Turn on \"Update the Agent on PCs automatically\" under System → Settings → PC setup."}>
+              {updating ? "Asking..." : "Update PCs now"}
+            </button>
+          )}
+        </div>
+      )}
 
       {supervisors.length === 0 && (
         <p style={{ color: "var(--color-text-muted)", fontSize: 12, margin: "8px 0 0" }}>

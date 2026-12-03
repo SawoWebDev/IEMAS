@@ -402,6 +402,44 @@ body {
 
 .app-header-titles { margin-right: auto; min-width: 0; }
 
+/* Header search: jump to any page or tab by name. */
+.header-search { position: relative; width: 280px; max-width: 34vw; }
+.header-search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: rgba(255, 255, 255, 0.75); pointer-events: none; }
+.header-search input {
+  width: 100%;
+  min-height: 0;
+  height: 34px;
+  padding: 0 12px 0 33px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 0.85rem;
+}
+.header-search input::placeholder { color: rgba(255, 255, 255, 0.72); }
+.header-search input:focus { outline: none; background: rgba(255, 255, 255, 0.22); border-color: rgba(255, 255, 255, 0.6); }
+.header-search-results {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 360px;
+  max-width: 90vw;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  z-index: 20;
+}
+.header-search-results li { display: flex; align-items: baseline; gap: 8px; padding: 8px 10px; border-radius: 7px; cursor: pointer; }
+.header-search-results li.active { background: var(--color-accent-soft, rgba(128, 128, 128, 0.18)); }
+.header-search-title { font-weight: 600; font-size: 0.9rem; }
+.header-search-where { margin-left: auto; font-size: 0.75rem; color: var(--color-text-muted); }
+.header-search-empty { color: var(--color-text-muted); cursor: default !important; font-size: 0.85rem; }
+
 .app-header-title {
   font-size: 1.2rem;
   font-weight: 700;
