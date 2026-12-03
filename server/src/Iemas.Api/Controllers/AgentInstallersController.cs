@@ -8,6 +8,7 @@ using Iemas.Application.Common.Interfaces;
 using Iemas.Application.Operations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace Iemas.Api.Controllers;
@@ -61,6 +62,47 @@ public class AgentInstallersController : ControllerBase
             current is null && _release.Folder() is not null
                 ? "The release has no version.txt, so PCs cannot update themselves. Publish with windows-client/Publish-Agent.ps1."
                 : null));
+    }
+
+    /// <summary>
+    /// "Update PCs now": asks every PC with a live connection to look for the published Agent straight away instead of
+    /// waiting for its 30-minute check. A PC on an Agent from before this existed ignores the request and updates on its
+    /// normal check. Only a hint: the Agent still compares versions itself and only updates when the published one is higher.
+    /// </summary>
+    [HttpPost("update-now")]
+    public async Task<ActionResult<object>> UpdateNow(
+        [FromServices] Microsoft.AspNetCore.SignalR.IHubContext<Iemas.Api.Hubs.AgentHub> hub,
+        [FromServices] Iemas.Api.Realtime.AgentConnectionTracker connections,
+        CancellationToken cancellationToken)
+    {
+        var autoUpdate = await SystemSettingsService.GetBoolAsync(_db, SystemSettingKeys.AgentAutoUpdate, cancellationToken);
+        if (!autoUpdate)
+            return BadRequest(new { message = "Automatic updates are switched off. Turn on \"Update the Agent on PCs automatically\" under Settings → PC setup first." });
+        if (_release.Current() is null)
+            return BadRequest(new { message = "No Agent is published on the server (no version.txt). Publish one with windows-client/Publish-Agent.ps1." });
+
+        var agentIds = (await _db.Agents.AsNoTracking()
+                .Where(a => a.RegistrationStatus == Iemas.Domain.Agents.AgentRegistrationStatus.Approved)
+                .Select(a => a.Id)
+                .ToListAsync(cancellationToken))
+            .Where(connections.IsConnected)
+            .ToList();
+
+        var payload = new { type = "CHECK_UPDATE", serverTimeUtc = DateTimeOffset.UtcNow };
+        var sent = 0;
+        foreach (var id in agentIds)
+        {
+            try
+            {
+                await hub.Clients.User(id.ToString()).SendAsync("AgentCommand", payload, cancellationToken);
+                sent++;
+            }
+            catch (Exception)
+            {
+                // Best effort: that PC still updates on its own 30-minute check.
+            }
+        }
+        return Ok(new { sent });
     }
 
     [HttpGet("keys")]

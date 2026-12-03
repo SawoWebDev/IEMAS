@@ -306,6 +306,13 @@ public class AgentSessionManager : IAsyncDisposable
             _ = RefreshSyncAsync();
         }
 
+        // "Update PCs now" in the CMS: look for a newer Agent right away. The Agent still compares versions itself.
+        if (message.Type == "CHECK_UPDATE")
+        {
+            _nextUpdateCheck = DateTime.MinValue;
+            _ = CheckForUpdateAsync();
+        }
+
         if (message.Type is "SHOW_CASE" or "SHOW_REMINDER" or "SHOW_NOTIFICATION")
         {
             var toastError = ToastService.Show(message.Title ?? "IEMAS", message.Message ?? string.Empty, message.CaseId);

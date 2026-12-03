@@ -148,6 +148,22 @@ export default function AgentInstallerPanel({ employees, onChanged }: { employee
     }
   }
 
+  async function updateNow() {
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await apiClient.post<{ sent: number }>("/agent-installers/update-now");
+      setMessage(
+        res.data.sent > 0
+          ? `Asked ${res.data.sent} connected PC${res.data.sent === 1 ? "" : "s"} to update now. Each one downloads the new Agent and restarts itself within a minute or so; refresh to see the versions change. PCs on Agent 1.6.0 or older (and PCs that are off) update on their normal 30-minute check or when they next connect.`
+          : "No PC is connected right now. PCs update on their own within 30 minutes of connecting.",
+      );
+      setTimeout(load, 60000);
+    } catch (err: any) {
+      setError(err.response?.data?.message ?? "Could not ask the PCs to update.");
+    }
+  }
+
   const fmt = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   const localServer = /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(serverUrl);
 
@@ -185,6 +201,12 @@ export default function AgentInstallerPanel({ employees, onChanged }: { employee
               {" "}Automatic updates: <b>{release.autoUpdate ? "on" : "off"}</b> (change under Settings → PC setup).
               {release.versions.length > 0 && (
                 <span style={{ color: "var(--color-text-muted)" }}> PCs by version: {release.versions.map((v) => `${v.version} × ${v.count}`).join(", ")}.</span>
+              )}
+              {release.pcsOnOlderVersion > 0 && release.autoUpdate && (
+                <button className="btn-secondary" style={{ marginLeft: 10 }} onClick={updateNow}
+                        data-tip="Asks every connected PC to update right now instead of waiting for its 30-minute check. Works on PCs that already run Agent 1.7 or newer; older ones update on their normal check.">
+                  Update PCs now
+                </button>
               )}
             </>
           )}
