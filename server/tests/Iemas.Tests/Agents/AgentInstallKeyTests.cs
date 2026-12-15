@@ -67,6 +67,29 @@ public class AgentInstallKeyTests
     }
 
     [Fact]
+    public async Task RegisteringTheSameEmailAgain_ReplacesTheEarlierRegistration_SoThereIsOnlyOneActivePcPerEmail()
+    {
+        var (db, _) = await SeedAsync();
+        using var _ = db;
+        var created = (await Keys(db).CreateAsync(Package(null), AdminId, CancellationToken.None)).Value!;
+        var service = Registration(db);
+
+        // The same email installed twice from different PC names (a reinstall after the first install lost its login, or a renamed PC).
+        var first = await service.RegisterAsync(new RegisterAgentRequest("maria@sawo.com", "OLD-PC", "https://172.16.2.68:8443", "1.7.1", null, created.RawKey), null, CancellationToken.None);
+        var second = await service.RegisterAsync(new RegisterAgentRequest("maria@sawo.com", "Maria Santos", "https://172.16.2.68:8443", "1.7.2", null, created.RawKey), null, CancellationToken.None);
+        // Another person's PC must not be touched.
+        var other = await service.RegisterAsync(new RegisterAgentRequest("sales@sawo.com", "SALES-PC", "https://172.16.2.68:8443", "1.7.2", null, created.RawKey), null, CancellationToken.None);
+
+        Assert.True(first.Succeeded && second.Succeeded && other.Succeeded);
+        var old = await db.Agents.SingleAsync(a => a.Id == first.Value!.AgentId);
+        Assert.Equal(AgentRegistrationStatus.Revoked, old.RegistrationStatus);
+        Assert.Contains("Replaced by a newer registration", old.RevocationReason);
+        Assert.Equal(AgentRegistrationStatus.Approved, (await db.Agents.SingleAsync(a => a.Id == second.Value!.AgentId)).RegistrationStatus);
+        Assert.Equal(AgentRegistrationStatus.Approved, (await db.Agents.SingleAsync(a => a.Id == other.Value!.AgentId)).RegistrationStatus);
+        Assert.Equal(1, await db.Agents.CountAsync(a => a.EnrollmentEmailAddress == "maria@sawo.com" && a.RegistrationStatus == AgentRegistrationStatus.Approved));
+    }
+
+    [Fact]
     public async Task KeyForAnyMailbox_ApprovesForTheOwnerOfTheTypedMailbox()
     {
         var (db, owner) = await SeedAsync();

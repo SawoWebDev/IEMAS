@@ -151,9 +151,24 @@ export default function AppShell() {
         </main>
       </div>
       <TooltipLayer />
+      <div style={versionStyle} title={`IEMAS site version ${__APP_VERSION__}, built ${__BUILD_DATE__}`}>
+        IEMAS v{__APP_VERSION__}
+      </div>
     </div>
   );
 }
+
+// Lower right, small and out of the way; clear of the right-edge tab and hover shows the build date.
+const versionStyle: React.CSSProperties = {
+  position: "fixed",
+  right: 36,
+  bottom: 8,
+  fontSize: 11,
+  color: "var(--color-text-muted)",
+  opacity: 0.8,
+  userSelect: "none",
+  zIndex: 5,
+};
 
 const testBannerStyle: React.CSSProperties = {
   display: "block",

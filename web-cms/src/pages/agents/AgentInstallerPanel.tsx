@@ -95,26 +95,22 @@ export default function AgentInstallerPanel({ employees, onChanged }: { employee
   }
 
   async function download(kind: "exe" | "zip" = "exe") {
-    if (/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(serverUrl)
-      && !window.confirm("This installer will point at \"localhost\", which only works on this PC. Employees' PCs will show \"No connection could be made\".\n\nUse the server's network address instead (for example https://172.16.2.68:8443).\n\nDownload it anyway?")) return;
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
+      // The server builds the installer and answers with a short-lived link; the browser then downloads it natively.
+      // (Pulling ~75 MB through a script was cut off partway in Chrome.)
       const res = await apiClient.post(
-        kind === "exe" ? "/agent-installers/package-exe" : "/agent-installers/package",
+        kind === "exe" ? "/agent-installers/package-exe/prepare" : "/agent-installers/package/prepare",
         { emailAddress: forEmail || null, selfEnrollment: !forEmail, serverUrl, allowSelfSignedCertificate: serverUrl.trim().toLowerCase().startsWith("https:"), validDays: NO_EXPIRY_DAYS, maxUses: NO_LIMIT_PCS },
-        { responseType: "blob" },
       );
-      const who = forEmail ? forEmail.split("@")[0] : "company";
-      const url = URL.createObjectURL(res.data as Blob);
       const a = document.createElement("a");
-      a.href = url;
-      a.download = kind === "exe" ? `IEMAS-Agent-Setup${forEmail ? `-${who}` : ""}.exe` : `IEMAS-Agent-Installer-${who}.zip`;
+      a.href = (res.data as { url: string }).url;
+      a.download = (res.data as { fileName?: string }).fileName ?? (kind === "exe" ? "IEMAS-Agent-Setup.exe" : "IEMAS-Agent-Installer.zip");
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
       setMessage(
         isSupervisorChoice
           ? `Supervisor installer for ${forEmail} downloaded. Run it on the supervisor's PC: it installs the Agent and connects by itself, with no email or password to type. The supervisor then sees a red pop-up there each time an inquiry is escalated to them (the escalation email is still sent).`
@@ -131,6 +127,8 @@ export default function AgentInstallerPanel({ employees, onChanged }: { employee
       const data = err.response?.data;
       if (data instanceof Blob) {
         try { text = JSON.parse(await data.text()).message ?? text; } catch { /* keep the default text */ }
+      } else if (typeof data?.message === "string") {
+        text = data.message;
       }
       setError(text);
     } finally {
@@ -241,8 +239,8 @@ export default function AgentInstallerPanel({ employees, onChanged }: { employee
             <input id="installer-server" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} />
           </label>
           {localServer && (
-            <div className="form-error" style={{ margin: 0 }}>
-              "localhost" only works on this PC. Use the server's network address, for example https://172.16.2.68:8443.
+            <div style={{ margin: 0, fontSize: 12, color: "var(--color-text-muted)" }}>
+              "localhost" only works on this PC, so the installer will use the server's "CMS web address" from System &gt; Settings instead.
             </div>
           )}
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>

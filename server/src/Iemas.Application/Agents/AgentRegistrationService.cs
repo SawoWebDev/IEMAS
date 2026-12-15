@@ -299,6 +299,26 @@ public class AgentRegistrationService
 
         _db.AgentLogs.Add(new AgentLog { AgentId = agent.Id, EventType = AgentLogEventType.Approved, Detail = logDetail });
         await _db.SaveChangesAsync(cancellationToken);
+
+        await ReplaceEarlierRegistrationsAsync(agent, cancellationToken);
+    }
+
+    /// <summary>
+    /// One registration per email address: when a PC is approved, any earlier Pending or Approved registration of the same
+    /// email (a reinstall, a PC renamed or replaced, a second click on an installer) is revoked, so the list never holds
+    /// duplicates and the newest install is the one that counts. Revoked rows stay as history.
+    /// </summary>
+    private async Task ReplaceEarlierRegistrationsAsync(Agent keep, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(keep.EnrollmentEmailAddress)) return;
+
+        var earlier = await _db.Agents
+            .Where(a => a.EnrollmentEmailAddress == keep.EnrollmentEmailAddress && a.Id != keep.Id
+                && (a.RegistrationStatus == AgentRegistrationStatus.Approved || a.RegistrationStatus == AgentRegistrationStatus.Pending))
+            .Select(a => a.Id)
+            .ToListAsync(cancellationToken);
+        foreach (var id in earlier)
+            await RevokeAsync(id, new RevokeAgentRequest($"Replaced by a newer registration of {keep.EnrollmentEmailAddress} ({keep.ClientName})"), cancellationToken);
     }
 
     public async Task<Result<bool>> RejectAsync(Guid agentId, RejectAgentRequest request, CancellationToken cancellationToken)

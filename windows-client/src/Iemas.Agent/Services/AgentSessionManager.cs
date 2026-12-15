@@ -249,11 +249,23 @@ public class AgentSessionManager : IAsyncDisposable
         var authResult = await _api.AuthenticateAsync(_agentId, _registrationKey, CancellationToken.None);
         if (!authResult.Succeeded || authResult.Value is null)
         {
-            // §69/§70 — an invalid/revoked credential must not be treated as "try again later";
-            // clear it so the user re-registers rather than looping forever on a dead credential.
-            _credentialStore.Clear();
-            State = SessionState.Error;
+            if (authResult.StatusCode == 401)
+            {
+                // §69/§70 — the server explicitly rejected the credential (invalid/revoked/expired);
+                // clear it so the user re-registers rather than looping forever on a dead credential.
+                _credentialStore.Clear();
+                State = SessionState.Error;
+                StateUpdated?.Invoke();
+                return;
+            }
+
+            // Anything else (offline, sleeping network at login/shutdown, timeout, server restarting) says nothing
+            // about the credential. Wiping it here left the Agent unregistered on the next start, so the PC was on
+            // but never reported and the supervisor was told it was off. Keep the credential and retry every
+            // heartbeat tick (SafeHeartbeatAsync re-authenticates while the token is missing or expired).
+            State = SessionState.Disconnected;
             StateUpdated?.Invoke();
+            _heartbeatTimer.Start();
             return;
         }
 

@@ -12,34 +12,32 @@ const NO_LIMIT_PCS = 100000;
  */
 export async function downloadInstaller(email: string | null): Promise<void> {
   const serverUrl = window.location.origin;
-  const res = await apiClient.post(
-    "/agent-installers/package-exe",
-    {
-      emailAddress: email,
-      selfEnrollment: !email,
-      serverUrl,
-      allowSelfSignedCertificate: serverUrl.toLowerCase().startsWith("https:"),
-      validDays: NO_EXPIRY_DAYS,
-      maxUses: NO_LIMIT_PCS,
-    },
-    { responseType: "blob" },
-  );
-  const url = URL.createObjectURL(res.data as Blob);
+  // Two steps: the server builds the installer and answers with a short-lived link, then the browser downloads that link
+  // itself. Pulling the ~75 MB file through a script (XHR blob) was cut off partway in Chrome; a normal download works everywhere.
+  const res = await apiClient.post("/agent-installers/package-exe/prepare", {
+    emailAddress: email,
+    selfEnrollment: !email,
+    serverUrl,
+    allowSelfSignedCertificate: serverUrl.toLowerCase().startsWith("https:"),
+    validDays: NO_EXPIRY_DAYS,
+    maxUses: NO_LIMIT_PCS,
+  });
   const a = document.createElement("a");
-  a.href = url;
-  a.download = `IEMAS-Agent-Setup${email ? `-${email.split("@")[0]}` : ""}.exe`;
+  a.href = (res.data as { url: string }).url;
+  a.download = (res.data as { fileName?: string }).fileName ?? "IEMAS-Agent-Setup.exe";
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-/** The server's error text from a failed installer download (the body arrives as a Blob). */
+/** The server's error text from a failed installer request (a JSON body, or a Blob from the older download calls). */
 export async function installerErrorText(err: any): Promise<string> {
   let text = "The installer could not be created.";
   const data = err?.response?.data;
   if (data instanceof Blob) {
     try { text = JSON.parse(await data.text()).message ?? text; } catch { /* keep the default text */ }
+  } else if (typeof data?.message === "string") {
+    text = data.message;
   }
   return text;
 }
@@ -55,8 +53,6 @@ export default function QuickInstallers() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const serverUrl = window.location.origin;
-  const onLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(serverUrl);
 
   const [release, setRelease] = useState<{ version: string | null; autoUpdate: boolean; pcsOnOlderVersion: number; problem: string | null } | null>(null);
   const [updating, setUpdating] = useState(false);
@@ -107,7 +103,9 @@ export default function QuickInstallers() {
     }
   }
 
-  const disabled = busyKey !== null || !available || onLocalhost;
+  const disabled = busyKey !== null || !available;
+  // Shown first in the button tooltips, so you can see which Agent version the download will carry.
+  const agentVersionTip = release?.version ? `Installs IEMAS Agent v${release.version}. ` : "";
 
   return (
     <section style={{ border: "1px solid var(--color-border)", borderRadius: 8, padding: "12px 16px", margin: "12px 0 18px", background: "var(--color-surface)" }}>
@@ -119,12 +117,12 @@ export default function QuickInstallers() {
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         <button className="btn-primary" disabled={disabled} onClick={() => download("employee", null, "Employee")}
-                data-tip="For an employee PC. The employee types their work email and password once; IEMAS sets up everything else.">
+                data-tip={`${agentVersionTip}For an employee PC. The employee types their work email and password once; IEMAS sets up everything else.`}>
           {busyKey === "employee" ? "Preparing..." : "Employee PC installer"}
         </button>
         {supervisors.map((s) => (
           <button key={s.id} disabled={disabled} onClick={() => download(s.id, s.email, s.fullName)}
-                  data-tip={`For ${s.fullName}'s PC. No typing: it connects by itself and shows escalation pop-ups for ${s.fullName}.`}>
+                  data-tip={`${agentVersionTip}For ${s.fullName}'s PC. No typing: it connects by itself and shows escalation pop-ups for ${s.fullName}.`}>
             {busyKey === s.id ? "Preparing..." : `Supervisor: ${s.fullName}`}
           </button>
         ))}
@@ -153,12 +151,6 @@ export default function QuickInstallers() {
         <p style={{ color: "var(--color-text-muted)", fontSize: 12, margin: "8px 0 0" }}>
           No Supervisors yet. A Supervisor installer button appears here for each user with the Supervisor role (Users page).
         </p>
-      )}
-      {onLocalhost && (
-        <div className="form-error" style={{ marginTop: 8 }}>
-          This page is open as "localhost", so the installer would only work on this PC. Open the CMS with the server's network address
-          (for example http://172.16.2.68:8191) on the PC you are setting up.
-        </div>
       )}
       {!available && <div className="form-error" style={{ marginTop: 8 }}>The Agent files are not on the server, so installers cannot be built.</div>}
       {error && <div className="form-error" style={{ marginTop: 8 }}>{error}</div>}
