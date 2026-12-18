@@ -58,6 +58,20 @@ export default function EmailAccountsPage() {
   const [form, setForm] = useState<AccountForm>(EMPTY_FORM);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [detecting, setDetecting] = useState(false);
+  const [preTest, setPreTest] = useState<{ testing: boolean; ok?: boolean; message?: string } | null>(null);
+
+  async function handlePreTest() {
+    setPreTest({ testing: true });
+    try {
+      const res = await apiClient.post<{ succeeded: boolean; errorMessage: string | null; host: string | null }>("/email-accounts/test-settings", {
+        emailAddress: form.emailAddress, password: form.secret, host: form.host, port: form.port, encryption: form.encryption, username: form.username });
+      setPreTest(res.data.succeeded
+        ? { testing: false, ok: true, message: "Connection works" + (res.data.host ? ` (${res.data.host})` : "") + ". You can add the account." }
+        : { testing: false, ok: false, message: res.data.errorMessage ?? "Could not log in." });
+    } catch (err: any) {
+      setPreTest({ testing: false, ok: false, message: err.response?.data?.message ?? "Could not test the connection." });
+    }
+  }
 
   async function load() {
     try {
@@ -80,6 +94,7 @@ export default function EmailAccountsPage() {
 
   function startAdd() {
     setEditing("new");
+    setPreTest(null);
     setShowAdvanced(false);
     setForm(EMPTY_FORM);
     setError(null);
@@ -323,7 +338,9 @@ export default function EmailAccountsPage() {
           </>)}
           <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
             <button type="submit" className="btn-primary" disabled={detecting}>{detecting ? "Finding mail server..." : isNew ? "Add account" : "Save changes"}</button>
+            {isNew && <button type="button" onClick={handlePreTest} disabled={preTest?.testing || detecting} data-tip="Try logging in with these details before adding the account. Nothing is saved.">{preTest?.testing ? "Testing..." : "Test connection"}</button>}
             <button type="button" onClick={() => setEditing(null)} data-tip="Close the form without saving.">Cancel</button>
+            {isNew && preTest && !preTest.testing && <span style={{ alignSelf: "center", color: preTest.ok ? "#4caf50" : "#e57373" }}>{preTest.ok ? "✓ " : "✗ "}{preTest.message}</span>}
           </div>
         </form>
       )}

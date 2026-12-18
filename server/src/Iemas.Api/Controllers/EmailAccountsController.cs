@@ -46,6 +46,31 @@ public class EmailAccountsController : ControllerBase
             : "Could not find the mail server for this address. Enter the server settings by hand on the Mailboxes tab." });
     }
 
+    /// <summary>Tries a login with typed settings before the account is saved (nothing is stored). Blank server = auto-detect.</summary>
+    [HttpPost("test-settings")]
+    public async Task<IActionResult> TestSettings([FromBody] TestMailSettingsRequest request, [FromServices] Iemas.Application.Agents.MailServerDiscovery discovery, [FromServices] Iemas.Application.Common.Providers.IEmailProviderAdapterResolver adapters, CancellationToken cancellationToken)
+    {
+        var email = (request.EmailAddress ?? "").Trim().ToLowerInvariant();
+        if (email.IndexOf('@') < 1 || string.IsNullOrEmpty(request.Password))
+            return BadRequest(new { message = "Enter the email address and its password." });
+
+        if (string.IsNullOrWhiteSpace(request.Host))
+        {
+            var found = await discovery.DiscoverAsync(email, request.Password, cancellationToken);
+            if (found.Succeeded)
+                return Ok(new { succeeded = true, errorMessage = (string?)null, host = found.Server!.Host, port = found.Server.Port, encryption = found.Server.Encryption, username = found.Username });
+            return Ok(new { succeeded = false, errorMessage = found.WrongPassword
+                ? "The mail server refused that password. For Gmail or Microsoft 365 use an app password."
+                : "Could not find the mail server for this address. Enter the server under Advanced settings.", host = (string?)null, port = 0, encryption = (string?)null, username = (string?)null });
+        }
+
+        var username = string.IsNullOrWhiteSpace(request.Username) ? email : request.Username.Trim();
+        var adapter = adapters.Resolve(EmailProtocol.Imap);
+        var result = await adapter.TestConnectionAsync(new Iemas.Application.Common.Providers.EmailProviderConnectionSettings(
+            EmailProtocol.Imap, request.Host.Trim(), request.Port, request.Encryption ?? "SSL/TLS", username, EmailAuthMethod.Password, request.Password), cancellationToken);
+        return Ok(new { succeeded = result.Succeeded, errorMessage = result.ErrorMessage, host = request.Host.Trim(), port = request.Port, encryption = request.Encryption, username });
+    }
+
     [HttpPost]
     public async Task<ActionResult<EmailAccountDto>> Create([FromBody] CreateEmailAccountRequest request, CancellationToken cancellationToken)
     {
@@ -110,3 +135,4 @@ public class EmailAccountsController : ControllerBase
 }
 
 public record DetectMailSettingsRequest(string? EmailAddress, string? Password);
+public record TestMailSettingsRequest(string? EmailAddress, string? Password, string? Host, int Port, string? Encryption, string? Username);
